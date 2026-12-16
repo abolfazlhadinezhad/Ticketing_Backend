@@ -1,3 +1,5 @@
+from django.http import JsonResponse
+from django.views import defaults
 from rest_framework import serializers
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.views import exception_handler as default_exception_handler
@@ -43,3 +45,15 @@ def exception_handler(exc, context):
             code = "rate_limited"
     response.data = {"code": code, "detail": str(detail), "fields": fields}
     return response
+
+
+def not_found(request, exception):
+    if request.path.startswith("/api/"):
+        return JsonResponse({"code": "not_found", "detail": "Not found.", "fields": {}}, status=404)
+    return defaults.page_not_found(request, exception)
+
+
+def internal_error(request):
+    if request.path.startswith("/api/"):
+        return JsonResponse({"code": "internal_error", "detail": "Request failed.", "fields": {}}, status=500)
+    return defaults.server_error(request)
