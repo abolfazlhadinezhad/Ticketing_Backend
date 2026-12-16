@@ -4,7 +4,8 @@ from .models import Role
 
 
 class LoginTypeSerializer(serializers.Serializer):
-    login_type = serializers.ChoiceField(choices=Role.choices)
+    login_type = serializers.ChoiceField(choices=[(Role.STUDENT.value, Role.STUDENT.label),
+                                                (Role.SUPPORTER.value, Role.SUPPORTER.label)])
 
 
 class LoginCredentialsSerializer(serializers.Serializer):
@@ -28,16 +29,9 @@ class SupporterLoginSerializer(LoginCredentialsSerializer):
     supporter_code = serializers.CharField(max_length=64, help_text="Code on the authorized supporter roster.")
 
 
-class AdminLoginSerializer(LoginCredentialsSerializer):
-    identifier_field = "username"
-    login_type = serializers.ChoiceField(choices=[(Role.ADMIN.value, Role.ADMIN.label)])
-    username = serializers.CharField(max_length=64, help_text="Administrator account username.")
-
-
 LOGIN_SERIALIZERS = {
     Role.STUDENT.value: StudentLoginSerializer,
     Role.SUPPORTER.value: SupporterLoginSerializer,
-    Role.ADMIN.value: AdminLoginSerializer,
 }
 
 

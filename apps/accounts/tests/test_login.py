@@ -1,9 +1,12 @@
+from secrets import token_urlsafe
+
 from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 
 from ..models import LoginQuota, Role, User
 from ..provisioning import provision_academic_account
+from .test_admin_entry import enter_admin, refresh_admin
 
 
 AUTH = "/api/v1/auth/"
@@ -76,13 +79,17 @@ class LoginTests(APITestCase):
 
     def test_wrong_password_or_role_does_not_disclose_the_account(self):
         wrong_password = self.login(Role.STUDENT, self.student_number, "wrong")
-        wrong_role = self.login(Role.ADMIN, "test-support", "test-support-password")
+        wrong_role = self.login(Role.SUPPORTER, self.student_number, self.initial_password)
         self.assertEqual(wrong_password.status_code, 401)
         self.assertEqual(wrong_password.data, wrong_role.data)
         self.assertNotIn("ticketing_refresh", wrong_password.cookies)
 
     def test_admin_username_is_separate_from_supporter_code(self):
-        admin = self.login(Role.ADMIN, "test-support", "test-admin-password")
+        self.assertEqual(self.login(Role.ADMIN, "test-support", "test-admin-password").status_code, 400)
+        path = "/" + token_urlsafe(32)
+        with override_settings(ADMIN_ENTRY_PATH=path):
+            self.assertEqual(enter_admin(self.client, path, "test-support", "test-admin-password").status_code, 303)
+            admin = refresh_admin(self.client)
         self.assertEqual(admin.status_code, 200, admin.data)
         self.assertEqual(admin.data["user"]["role"], Role.ADMIN)
         self.assertTrue(admin.data["user"]["capabilities"]["can_view_admin_dashboard"])
@@ -91,9 +98,9 @@ class LoginTests(APITestCase):
         for payload, field in (
             ({"login_type": "PROFESSOR", "supporter_code": "00-AB"}, "login_type"),
             ({"login_type": "STUDENT", "identifier": self.student_number}, "student_id"),
-            ({"login_type": "ADMIN", "supporter_code": "test-support"}, "username"),
+            ({"login_type": "ADMIN", "supporter_code": "test-support"}, "login_type"),
             ({"login_type": "SUPPORTER", "username": "test-support"}, "supporter_code"),
-            ({"login_type": "ADMIN", "username": "test-support", "student_id": self.student_number}, "non_field_errors"),
+            ({"login_type": "STUDENT", "username": "test-support", "student_id": self.student_number}, "non_field_errors"),
         ):
             with self.subTest(field=field):
                 result = self.client.post(AUTH + "login/", {**payload, "password": self.initial_password},
@@ -102,7 +109,7 @@ class LoginTests(APITestCase):
                 self.assertIn(field, result.data["fields"])
 
     @override_settings(DEBUG=True)
-    def test_openapi_declares_exactly_three_login_variants(self):
+    def test_openapi_declares_public_login_variants_only(self):
         result = self.client.get("/api/v1/schema/?format=json")
         self.assertEqual(result.status_code, 200)
         schema = result.json()
@@ -110,8 +117,9 @@ class LoginTests(APITestCase):
         components = schema["components"]["schemas"]
         login = components[body["$ref"].split("/")[-1]]
         variants = login["discriminator"]["mapping"]
-        self.assertEqual(set(variants), set(LOGIN_FIELDS))
-        for role, field in LOGIN_FIELDS.items():
+        self.assertEqual(set(variants), {Role.STUDENT, Role.SUPPORTER})
+        for role in variants:
+            field = LOGIN_FIELDS[role]
             variant = components[variants[role].split("/")[-1]]
             self.assertEqual(set(variant["required"]), {"login_type", field, "password"})
 

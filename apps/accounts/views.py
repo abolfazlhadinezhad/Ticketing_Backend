@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.contrib.auth import logout as django_logout
 from django.middleware.csrf import get_token, rotate_token
 from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework.authentication import CSRFCheck
@@ -10,10 +11,11 @@ from rest_framework_simplejwt.settings import api_settings
 
 from config.api_errors import ErrorSerializer, RequestError
 
+from .admin_entry import ADMIN_ENTRY_MARK
 from .authentication import authenticate_credentials, issue_refresh
 from .identifiers import login_name_for
 from .passwords import change_password
-from .permissions import user_capabilities
+from .permissions import IsAdministrator, user_capabilities
 from .quotas import enforce_login_quota
 from .serializers import (
     LOGIN_SERIALIZERS, CSRFSerializer, LoginResultSerializer, LoginTypeSerializer, PasswordChangeSerializer,
@@ -44,15 +46,19 @@ def session_response(user, refresh, **extra):
         "user": user_data(user),
         **extra,
     })
+    set_refresh_cookie(response, refresh)
+    return response
+
+
+def set_refresh_cookie(response, refresh):
     response.set_cookie(
         REFRESH_COOKIE, str(refresh), path=REFRESH_PATH, httponly=True,
         secure=settings.SECURE_COOKIES, samesite="Lax",
         max_age=int(api_settings.REFRESH_TOKEN_LIFETIME.total_seconds()),
     )
-    return response
-
-
-def clear_session_response():
+def clear_session_response(request):
+    if ADMIN_ENTRY_MARK in request.session:
+        django_logout(request._request)
     response = Response(status=204)
     response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH, samesite="Lax")
     return response
@@ -112,6 +118,8 @@ class LoginView(CookiePostView):
         user = authenticate_credentials(role, login_name, serializer.validated_data["password"])
         if user is None:
             raise RequestError(401, "invalid_credentials", "Invalid credentials.")
+        if ADMIN_ENTRY_MARK in request.session:
+            django_logout(request._request)
         rotate_token(request)
         return session_response(user, issue_refresh(user), csrf_token=get_token(request))
 
@@ -129,7 +137,7 @@ class RefreshView(CookiePostView):
     @extend_schema(parameters=[CSRF_HEADER, REFRESH_PARAMETER], request=None,
                    responses={200: SessionSerializer, 401: ErrorSerializer, 403: ErrorSerializer})
     def post(self, request):
-        session = rotate_refresh(request.COOKIES.get(REFRESH_COOKIE))
+        session = rotate_refresh(request.COOKIES.get(REFRESH_COOKIE), request)
         if session is None:
             raise RequestError(401, "invalid_refresh", "Invalid refresh session.")
         return session_response(*session)
@@ -143,7 +151,7 @@ class LogoutView(CookiePostView):
                    responses={204: None, 403: ErrorSerializer})
     def post(self, request):
         revoke_refresh(request.COOKIES.get(REFRESH_COOKIE))
-        return clear_session_response()
+        return clear_session_response(request)
 
 
 class PasswordChangeView(CookiePostView):
@@ -153,4 +161,12 @@ class PasswordChangeView(CookiePostView):
         serializer = PasswordChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         change_password(request.user.pk, request.auth, **serializer.validated_data)
-        return clear_session_response()
+        return clear_session_response(request)
+
+
+class AdminAccessView(AuthView):
+    permission_classes = [IsAdministrator]
+
+    @extend_schema(responses={204: None, 401: ErrorSerializer, 403: ErrorSerializer})
+    def get(self, request):
+        return Response(status=204)

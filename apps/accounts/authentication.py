@@ -7,6 +7,7 @@ from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from rest_framework_simplejwt.utils import datetime_from_epoch, get_md5_hash_password
 
+from .admin_entry import admin_binding
 from .identifiers import login_name_for
 from .models import Role, User
 
@@ -39,11 +40,15 @@ def authenticate_credentials(role, login_name, password):
     return None
 
 
-def issue_refresh(user):
+def issue_refresh(user, *, binding=None):
+    if user.role == Role.ADMIN and not binding:
+        raise ValueError("An administrator token requires a bound server session.")
     refresh = RefreshToken()
     refresh[api_settings.USER_ID_CLAIM] = str(user.pk)
     refresh[api_settings.REVOKE_TOKEN_CLAIM] = get_md5_hash_password(user.password)
     refresh["auth_version"] = user.auth_version
+    if binding:
+        refresh["admin_binding"] = binding
     OutstandingToken.objects.create(
         user=user,
         jti=refresh[api_settings.JTI_CLAIM],
@@ -63,6 +68,16 @@ def token_matches_user(token, user):
 
 
 class AccountJWTAuthentication(JWTAuthentication):
+    def authenticate(self, request):
+        result = super().authenticate(request)
+        if result is not None:
+            user, token = result
+            if user.role == Role.ADMIN:
+                binding = admin_binding(request, user)
+                if not binding or token.get("admin_binding") != binding:
+                    raise AuthenticationFailed("Invalid access token.", code="invalid_token")
+        return result
+
     def get_validated_token(self, raw_token):
         try:
             return AccessToken(raw_token)

@@ -1,0 +1,35 @@
+{% load static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ورود مدیر کل سامانه</title>
+  <link rel="stylesheet" href="{% static 'accounts/admin-entry.css' %}">
+  <script defer src="{% static 'accounts/admin-entry.js' %}"></script>
+</head>
+<body>
+  <header>دانشگاه صنعتی نوشیروانی بابل</header>
+  <main>
+    <section class="card" aria-labelledby="entry-heading">
+      <div class="intro">
+        <p>مدیریت سامانه پشتیبانی دانشگاه صنعتی نوشیروانی بابل</p>
+        <h1 id="entry-heading">ورود مدیر کل سامانه</h1>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        {% if error %}<p role="alert" class="error">{{ error }}</p>{% endif %}
+        <label for="username">نام کاربری</label>
+        <input id="username" name="username" autocomplete="username" spellcheck="false" dir="ltr" required maxlength="64">
+        <label for="password">رمز عبور</label>
+        <div class="password">
+          <input id="password" name="password" type="password" autocomplete="current-password" dir="ltr" required maxlength="128">
+          <button type="button" class="toggle" aria-controls="password" aria-pressed="false" hidden>نمایش</button>
+        </div>
+        <button type="submit" class="submit">ورود به پنل مدیریت</button>
+        <p class="feedback" role="status" hidden>در حال بررسی اطلاعات ورود…</p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

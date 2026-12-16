@@ -1,8 +1,11 @@
+from secrets import token_urlsafe
+
 from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
 
 from ..models import Role, User
 from ..provisioning import provision_academic_account
+from .test_admin_entry import enter_admin, refresh_admin
 from .test_login import AUTH, LOGIN_FIELDS
 
 
@@ -54,9 +57,13 @@ class PasswordAndRoleTests(APITestCase):
         supporter = self.login(Role.SUPPORTER, "TEST-02", self.initial)
         supporter_header = "Bearer " + supporter.data["access"]
         self.assertEqual(self.client.get("/api/v1/schema/", HTTP_AUTHORIZATION=supporter_header).status_code, 403)
-        admin = self.login(Role.ADMIN, "test-admin", self.new_password)
-        self.assertTrue(admin.data["user"]["capabilities"]["can_view_admin_dashboard"])
-        admin_header = "Bearer " + admin.data["access"]
-        self.assertEqual(self.client.get("/api/v1/schema/", HTTP_AUTHORIZATION=admin_header).status_code, 200)
-        User.objects.filter(login_name="test-admin").update(is_active=False)
-        self.assertIn(self.client.get("/api/v1/schema/", HTTP_AUTHORIZATION=admin_header).status_code, {401, 403})
+        self.assertEqual(self.client.get("/api/v1/auth/admin-access/", HTTP_AUTHORIZATION=supporter_header).status_code, 403)
+        path = "/" + token_urlsafe(32)
+        with override_settings(ADMIN_ENTRY_PATH=path):
+            self.assertEqual(enter_admin(self.client, path, "test-admin", self.new_password).status_code, 303)
+            admin = refresh_admin(self.client)
+            self.assertTrue(admin.data["user"]["capabilities"]["can_view_admin_dashboard"])
+            admin_header = "Bearer " + admin.data["access"]
+            self.assertEqual(self.client.get("/api/v1/schema/", HTTP_AUTHORIZATION=admin_header).status_code, 200)
+            User.objects.filter(login_name="test-admin").update(is_active=False)
+            self.assertIn(self.client.get("/api/v1/schema/", HTTP_AUTHORIZATION=admin_header).status_code, {401, 403})

@@ -21,6 +21,7 @@ def explicit_list(name, default=""):
 
 SECRET_KEY = required_env("DJANGO_SECRET_KEY")
 DEBUG = os.getenv("DJANGO_DEBUG") == "1"
+ADMIN_ENTRY_PATH = os.getenv("ADMIN_ENTRY_PATH", "")
 ALLOWED_HOSTS = explicit_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = explicit_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 SECURE_COOKIES = os.getenv("DJANGO_SECURE_COOKIES", "1") != "0"
@@ -28,6 +29,8 @@ TRUST_PROXY = os.getenv("DJANGO_TRUST_PROXY") == "1"
 SESSION_COOKIE_SECURE = SECURE_COOKIES
 CSRF_COOKIE_SECURE = SECURE_COOKIES
 CSRF_COOKIE_HTTPONLY = True
+CSRF_FAILURE_VIEW = "apps.accounts.admin_views.csrf_failure"
+DEFAULT_EXCEPTION_REPORTER_FILTER = "config.logging_filters.SafeTicketingReporterFilter"
 if TRUST_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
@@ -47,15 +50,29 @@ INSTALLED_APPS = [
 AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
+    "apps.accounts.admin_entry.MaskAdminEntry",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.accounts.admin_entry.GateDjangoAdmin",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"redact_entry": {"()": "config.logging_filters.RedactAdminEntry"}},
+    "handlers": {
+        "redacted_console": {"class": "logging.StreamHandler", "filters": ["redact_entry"]},
+    },
+    "loggers": {
+        "django": {"handlers": ["redacted_console"], "level": "INFO", "propagate": False},
+        "django.server": {"handlers": ["redacted_console"], "level": "INFO", "propagate": False},
+    },
+}
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -132,6 +149,5 @@ SPECTACULAR_SETTINGS = {
         "AccountRole": "apps.accounts.models.Role",
         "StudentLoginType": [("STUDENT", "Student")],
         "SupporterLoginType": [("SUPPORTER", "Supporter")],
-        "AdminLoginType": [("ADMIN", "Administrator")],
     },
 }

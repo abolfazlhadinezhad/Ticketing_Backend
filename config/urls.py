@@ -2,6 +2,8 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.accounts.admin_views import admin_entry_view, dashboard_page_access
+
 from .views import HealthView
 
 
@@ -9,6 +11,8 @@ handler404 = "config.api_errors.not_found"
 handler500 = "config.api_errors.internal_error"
 
 urlpatterns = [
+    path("_private-admin-entry/", admin_entry_view),
+    path("internal/admin-page-access/", dashboard_page_access),
     path("admin/", admin.site.urls),
     path("api/v1/health/", HealthView.as_view(), name="health"),
     path("api/v1/auth/", include("apps.accounts.urls")),
