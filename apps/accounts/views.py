@@ -14,12 +14,14 @@ from .authentication import authenticate_credentials, issue_refresh
 from .identifiers import login_name_for
 from .permissions import user_capabilities
 from .quotas import enforce_login_quota
-from .serializers import CSRFSerializer, LoginResultSerializer, LoginSerializer, UserSelfSerializer
+from .serializers import CSRFSerializer, LoginResultSerializer, LoginSerializer, SessionSerializer, UserSelfSerializer
+from .sessions import revoke_refresh, rotate_refresh
 
 
 REFRESH_COOKIE = "ticketing_refresh"
 REFRESH_PATH = "/api/v1/auth/"
 CSRF_HEADER = OpenApiParameter("X-CSRFToken", str, OpenApiParameter.HEADER, required=True)
+REFRESH_PARAMETER = OpenApiParameter(REFRESH_COOKIE, str, OpenApiParameter.COOKIE)
 
 
 def user_data(user):
@@ -43,6 +45,12 @@ def session_response(user, refresh, **extra):
         secure=settings.SECURE_COOKIES, samesite="Lax",
         max_age=int(api_settings.REFRESH_TOKEN_LIFETIME.total_seconds()),
     )
+    return response
+
+
+def clear_session_response():
+    response = Response(status=204)
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH, samesite="Lax")
     return response
 
 
@@ -101,3 +109,27 @@ class CurrentUserView(AuthView):
     @extend_schema(responses={200: UserSelfSerializer, 401: ErrorSerializer})
     def get(self, request):
         return Response(user_data(request.user))
+
+
+class RefreshView(CookiePostView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(parameters=[CSRF_HEADER, REFRESH_PARAMETER], request=None,
+                   responses={200: SessionSerializer, 401: ErrorSerializer, 403: ErrorSerializer})
+    def post(self, request):
+        session = rotate_refresh(request.COOKIES.get(REFRESH_COOKIE))
+        if session is None:
+            raise RequestError(401, "invalid_refresh", "Invalid refresh session.")
+        return session_response(*session)
+
+
+class LogoutView(CookiePostView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(parameters=[CSRF_HEADER, REFRESH_PARAMETER], request=None,
+                   responses={204: None, 403: ErrorSerializer})
+    def post(self, request):
+        revoke_refresh(request.COOKIES.get(REFRESH_COOKIE))
+        return clear_session_response()
