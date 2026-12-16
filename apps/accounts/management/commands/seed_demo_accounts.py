@@ -14,6 +14,9 @@ from ...provisioning import provision_academic_account
 class Command(BaseCommand):
     help = "Create synthetic student, supporter and administrator accounts for development."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--include-extra-student", action="store_true")
+
     @transaction.atomic
     def handle(self, *args, **options):
         if not settings.DEBUG:
@@ -26,7 +29,8 @@ class Command(BaseCommand):
 
         student_number = str(1).zfill(10)
         provision_academic_account(Role.STUDENT, student_number, "دانشجوی آزمایشی", password)
-        provision_academic_account(Role.STUDENT, str(2).zfill(10), "دانشجوی دوم آزمایشی", password)
+        if options["include_extra_student"]:
+            provision_academic_account(Role.STUDENT, str(2).zfill(10), "دانشجوی دوم آزمایشی", password)
         provision_academic_account(Role.SUPPORTER, "DEMO-IT", "پشتیبان آزمایشی فناوری اطلاعات", password)
         provision_academic_account(Role.SUPPORTER, "DEMO-EDU", "پشتیبان آزمایشی آموزش", password)
         admin = User.objects.filter(login_name="demo-admin").first()

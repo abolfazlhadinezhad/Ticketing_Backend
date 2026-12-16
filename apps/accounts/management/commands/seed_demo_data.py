@@ -17,7 +17,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if not settings.DEBUG:
             raise CommandError("Demo data requires DJANGO_DEBUG=1.")
-        call_command("seed_demo_accounts", stdout=self.stdout)
+        call_command("seed_demo_accounts", include_extra_student=True, stdout=self.stdout)
         call_command("seed_ticket_catalog", stdout=self.stdout)
         call_command("seed_faq", stdout=self.stdout)
         student = StudentProfile.objects.get(student_number="0000000001").user
