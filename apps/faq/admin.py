@@ -6,20 +6,23 @@ from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
+from rest_framework.exceptions import NotFound
+
+from apps.audit.service import AuditedAdmin
 
 from .downloads import private_file
 from .models import FAQAnswer, FAQAttachment, FAQCategory, FAQPost, PostState
 
 
 @admin.register(FAQCategory)
-class FAQCategoryAdmin(admin.ModelAdmin):
+class FAQCategoryAdmin(AuditedAdmin, admin.ModelAdmin):
     list_display = ("name", "slug")
     search_fields = ("name", "slug")
     prepopulated_fields = {"slug": ("name",)}
 
 
 @admin.register(FAQPost)
-class FAQPostAdmin(admin.ModelAdmin):
+class FAQPostAdmin(AuditedAdmin, admin.ModelAdmin):
     list_display = ("question", "category", "state", "is_featured", "published_at")
     list_filter = ("state", "category", "is_featured")
     search_fields = ("question", "body")
@@ -29,11 +32,13 @@ class FAQPostAdmin(admin.ModelAdmin):
 
     @admin.action(description="Publish selected questions", permissions=["change"])
     def publish(self, request, queryset):
+        self.audit_queryset(request, "FAQ_PUBLISH", queryset)
         now = timezone.now()
         queryset.update(state=PostState.PUBLISHED, published_at=Coalesce("published_at", now), updated_at=now)
 
     @admin.action(description="Unpublish selected questions", permissions=["change"])
     def unpublish(self, request, queryset):
+        self.audit_queryset(request, "FAQ_HIDE", queryset)
         queryset.update(state=PostState.HIDDEN, updated_at=timezone.now())
 
 
@@ -52,7 +57,7 @@ class FAQAttachmentInline(admin.TabularInline):
 
 
 @admin.register(FAQAnswer)
-class FAQAnswerAdmin(admin.ModelAdmin):
+class FAQAnswerAdmin(AuditedAdmin, admin.ModelAdmin):
     list_display = ("post", "author_display_name", "author_kind", "moderation_status", "created_at")
     list_filter = ("moderation_status", "author_kind")
     list_select_related = ("post",)
@@ -81,12 +86,15 @@ class FAQAnswerAdmin(admin.ModelAdmin):
 
     @admin.action(description="Approve selected answers", permissions=["change"])
     def approve(self, request, queryset):
+        self.audit_queryset(request, "FAQ_APPROVE", queryset)
         queryset.update(moderation_status=FAQAnswer.Status.APPROVED, updated_at=timezone.now())
 
     @admin.action(description="Reject selected answers", permissions=["change"])
     def reject(self, request, queryset):
+        self.audit_queryset(request, "FAQ_REJECT", queryset)
         queryset.update(moderation_status=FAQAnswer.Status.REJECTED, updated_at=timezone.now())
 
     @admin.action(description="Hide selected answers", permissions=["change"])
     def hide(self, request, queryset):
+        self.audit_queryset(request, "FAQ_HIDE", queryset)
         queryset.update(moderation_status=FAQAnswer.Status.HIDDEN, updated_at=timezone.now())

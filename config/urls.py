@@ -3,6 +3,7 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.accounts.admin_views import admin_entry_view, dashboard_page_access
+from apps.audit.api import AuditList
 
 from .views import HealthView
 
@@ -20,6 +21,7 @@ urlpatterns = [
     path("api/v1/catalog/", include("apps.directory.urls")),
     path("api/v1/tickets/", include("apps.tickets.urls")),
     path("api/v1/notifications/", include("apps.notifications.urls")),
+    path("api/v1/admin/audit/", AuditList.as_view(), name="audit-list"),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="api-schema"), name="api-docs"),
 ]

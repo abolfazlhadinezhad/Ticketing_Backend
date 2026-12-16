@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from apps.audit.service import AuditedAdmin
+
 from .models import MessageRead, SavedReply, Ticket, TicketAttachment, TicketEvent, TicketFeedback, TicketMessage
 
 
@@ -42,7 +44,7 @@ class AttachmentAdmin(AuditAdmin):
 
 
 @admin.register(SavedReply)
-class SavedReplyAdmin(admin.ModelAdmin):
+class SavedReplyAdmin(AuditedAdmin, admin.ModelAdmin):
     fields = ("team", "title", "category", "body")
     list_display = ("title", "category", "team", "updated_at")
     list_filter = ("category", "team")

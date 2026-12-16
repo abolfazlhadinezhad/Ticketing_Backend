@@ -3,6 +3,8 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.forms import BaseUserCreationForm, UserChangeForm
 
+from apps.audit.service import AuditedAdmin
+
 from .models import Role, StudentProfile, SupporterProfile, User
 
 
@@ -28,7 +30,7 @@ class AccountChangeForm(UserChangeForm):
 
 
 @admin.register(User)
-class UserAdmin(DjangoUserAdmin):
+class UserAdmin(AuditedAdmin, DjangoUserAdmin):
     add_form = AdminCreationForm
     form = AccountChangeForm
     list_display = ("login_name", "display_name", "role", "is_active")

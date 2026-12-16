@@ -1,10 +1,12 @@
 from django.contrib import admin
 from django.utils import timezone
 
+from apps.audit.service import AuditedAdmin
+
 from .models import Section, Subsection, SupportAssignment, SupportTeam, TeamMembership, UniversitySystem
 
 
-class RetainedAdmin(admin.ModelAdmin):
+class RetainedAdmin(AuditedAdmin, admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 

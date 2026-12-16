@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "apps.directory",
     "apps.tickets",
     "apps.notifications",
+    "apps.audit",
 ]
 AUTH_USER_MODEL = "accounts.User"
 

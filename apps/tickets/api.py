@@ -10,6 +10,7 @@ from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from apps.accounts.models import Role
+from apps.audit.service import log_operation
 from apps.directory.api import LabelSerializer, PersonSerializer, RouteInput
 from apps.directory.routing import active_memberships
 from apps.faq.downloads import private_file
@@ -445,7 +446,10 @@ class TicketAction(TicketObject, generics.GenericAPIView):
         ticket = self.ticket(lock=True)
         form = self.input_serializer(data=request.data)
         form.is_valid(raise_exception=True)
-        return self.operation(ticket, request.user, form.validated_data)
+        response = self.operation(ticket, request.user, form.validated_data)
+        if request.user.role == Role.ADMIN:
+            log_operation(request, self.__class__.__name__, ticket)
+        return response
 
 
 class ChangeStatus(TicketAction):

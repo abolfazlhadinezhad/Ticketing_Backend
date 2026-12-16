@@ -291,3 +291,16 @@ class TicketTests(APITestCase):
         self.as_user(self.supporter)
         self.assertEqual(self.client.get(count).data["unread_count"], 1)
         self.assertEqual(self.client.post(reverse("notification-read-all")).data["unread_count"], 0)
+
+    def test_admin_ticket_operation_is_audited_without_request_data(self):
+        ticket = self.create()
+        self.as_user(self.admin)
+        priority = reverse("ticket-priority", args=[ticket["id"]])
+        self.assertEqual(self.client.post(priority, {"priority": "URGENT", "token": "private-value"}, format="json").status_code, 200)
+        endpoint = reverse("audit-list")
+        audit = self.client.get(endpoint).data["results"][0]
+        self.assertEqual(audit["entity_id"], ticket["id"])
+        self.assertEqual(audit["action"], "ChangePriority")
+        self.assertNotIn("private-value", str(audit))
+        self.as_user(self.supporter)
+        self.assertEqual(self.client.get(endpoint).status_code, 403)
