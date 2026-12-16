@@ -1,4 +1,5 @@
 from io import BytesIO
+from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -6,9 +7,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 from PIL import Image
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import Role, User
+from apps.accounts.tests.test_admin_entry import enter_admin
 from apps.directory.models import Section, Subsection, SupportAssignment, SupportTeam, TeamMembership, UniversitySystem
 from apps.notifications.models import Notification
 
@@ -291,6 +293,37 @@ class TicketTests(APITestCase):
         self.as_user(self.supporter)
         self.assertEqual(self.client.get(count).data["unread_count"], 1)
         self.assertEqual(self.client.post(reverse("notification-read-all")).data["unread_count"], 0)
+
+    def test_native_admin_can_remove_private_attachment_and_preserves_audit(self):
+        from apps.audit.models import AuditLog
+        from .models import TicketAttachment, TicketEvent
+
+        user = User.objects.create_superuser("file-admin", "File Admin", "test-admin-only-password")
+        entry = "/" + token_urlsafe(32)
+        image = BytesIO()
+        Image.new("RGB", (4, 4), "green").save(image, "PNG")
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory, ADMIN_ENTRY_PATH=entry):
+            self.as_user(self.owner)
+            created = self.client.post(self.list_url, {
+                **self.route, "subject": "Access request", "body": "Original message",
+                "attachments": [SimpleUploadedFile("proof.png", image.getvalue())],
+            }, format="multipart")
+            self.assertEqual(created.status_code, 201)
+            item = TicketAttachment.objects.get()
+            name, storage = item.file.name, item.file.storage
+            native = APIClient()
+            url = reverse("admin:tickets_attachment_download", args=[item.pk])
+            self.assertEqual(native.get(url).status_code, 404)
+            self.assertEqual(enter_admin(native, entry, user.login_name, "test-admin-only-password").status_code, 303)
+            download = native.get(url)
+            self.assertEqual(b"".join(download.streaming_content), image.getvalue())
+            with self.captureOnCommitCallbacks(execute=True):
+                result = native.post(reverse("admin:tickets_ticketattachment_delete", args=[item.pk]), {"post": "yes"})
+            self.assertEqual(result.status_code, 302)
+            self.assertFalse(TicketAttachment.objects.exists())
+            self.assertFalse(storage.exists(name))
+            self.assertTrue(AuditLog.objects.filter(entity_type="tickets.ticketattachment", action="DELETE").exists())
+            self.assertTrue(TicketEvent.objects.filter(kind=TicketEvent.Kind.ATTACHMENT_REMOVED).exists())
 
     def test_admin_ticket_operation_is_audited_without_request_data(self):
         ticket = self.create()

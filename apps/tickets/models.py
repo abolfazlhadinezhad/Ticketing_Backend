@@ -1,7 +1,9 @@
 from uuid import uuid4
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 from apps.accounts.models import Role
 from apps.directory.routing import active_memberships
@@ -116,6 +118,7 @@ class TicketEvent(models.Model):
         TRANSFERRED = "TRANSFERRED", "Transferred"
         CLOSED = "CLOSED", "Closed"
         REOPENED = "REOPENED", "Reopened"
+        ATTACHMENT_REMOVED = "ATTACHMENT_REMOVED", "Attachment removed"
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="events")
@@ -163,6 +166,13 @@ class TicketFeedback(models.Model):
             models.UniqueConstraint(fields=["ticket"], condition=models.Q(active=True), name="ticket_feedback_one_active"),
             models.CheckConstraint(condition=models.Q(rating__gte=1, rating__lte=5), name="ticket_feedback_rating_range"),
         ]
+
+
+@receiver(post_delete, sender=TicketAttachment)
+def remove_ticket_file(sender, instance, using, **kwargs):
+    if instance.file:
+        storage, name = instance.file.storage, instance.file.name
+        transaction.on_commit(lambda: storage.delete(name), using=using, robust=True)
 
 
 class SavedReply(models.Model):

@@ -46,7 +46,9 @@ class AuditedAdmin:
         return super().log_change(request, obj, message)
 
     def log_deletions(self, request, queryset):
-        self.audit_queryset(request, "DELETE", queryset)
+        AuditLog.objects.bulk_create(
+            entry(request, "DELETE", self.model._meta.label_lower, obj.pk) for obj in queryset
+        )
         return super().log_deletions(request, queryset)
 
     def audit_queryset(self, request, action, queryset):
