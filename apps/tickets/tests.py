@@ -304,3 +304,25 @@ class TicketTests(APITestCase):
         self.assertNotIn("private-value", str(audit))
         self.as_user(self.supporter)
         self.assertEqual(self.client.get(endpoint).status_code, 403)
+
+    def test_analytics_respects_period_attribution_and_admin_permission(self):
+        from .models import TicketFeedback
+
+        individual = self.create(assignee_id=self.supporter.id)
+        group = self.create(priority="HIGH")
+        for ticket in (individual, group):
+            self.client.post(reverse("ticket-status", args=[ticket["id"]]), {"status": "CLOSED"}, format="json")
+            self.client.put(reverse("ticket-feedback", args=[ticket["id"]]), {"rating": 4, "comment": "Works"}, format="json")
+        endpoint = reverse("analytics-overview")
+        self.assertEqual(self.client.get(endpoint).status_code, 403)
+        self.as_user(self.admin)
+        data = self.client.get(endpoint)
+        self.assertEqual(data.status_code, 200, data.data)
+        self.assertEqual(data.data["status"]["CLOSED"], 2)
+        self.assertEqual(data.data["feedback"]["count"], TicketFeedback.objects.count())
+        self.assertEqual(data.data["teams"][0]["feedback_count"], 1)
+        self.assertEqual(data.data["supporters"][0]["feedback_count"], 1)
+        self.assertEqual(self.client.get(reverse("analytics-reviews")).data["count"], 2)
+        old = self.client.get(endpoint, {"date_from": "2000-01-01", "date_to": "2000-01-03"})
+        self.assertEqual(old.data["total"], 0)
+        self.assertEqual(len(old.data["trends"]), 3)
