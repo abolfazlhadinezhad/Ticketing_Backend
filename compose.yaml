@@ -55,7 +55,7 @@ services:
 
   frontend:
     build:
-      context: ../Ticketing_Frontend
+      context: ${TICKETING_FRONTEND_CONTEXT:-../Ticketing-Frontend}
     depends_on:
       backend:
         condition: service_healthy
