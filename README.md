@@ -1,6 +1,6 @@
 # سامانهٔ تیکتینگ دانشگاه صنعتی نوشیروانی بابل
 
-این مخزن شامل Django، API و پیکربندی اجرای یکپارچهٔ دو مخزن است. ورود و نشست، تغییر رمز، پنل اولیهٔ نقش‌ها و پایگاه دانش عمومی در دسترس‌اند. گردش تیکت و گزارش‌های تحلیلی در فازهای بعد اضافه می‌شوند.
+این مخزن شامل Django، API و پیکربندی اجرای یکپارچهٔ دو مخزن است. ورود و نشست، پایگاه دانش عمومی و گردش تیکت با تیم، مکالمه، پیوست خصوصی و تاریخچه در دسترس‌اند. [راهنمای مدیریت تیکت](docs/ticketing.md)
 
 ## راه‌اندازی پایگاه دانش
 
@@ -12,7 +12,7 @@
 
 ```powershell
 git clone https://github.com/abolfazlhadinezhad/Ticketing_Backend.git Ticketing-Backend
-git clone https://github.com/abolfazlhadinezhad/Ticketing_frontend.git Ticketing_Frontend
+git clone https://github.com/abolfazlhadinezhad/Ticketing_frontend.git Ticketing-Frontend
 Set-Location Ticketing-Backend
 ```
 

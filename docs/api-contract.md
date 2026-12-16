@@ -53,7 +53,7 @@
 | `GET /catalog/systems/` | فهرست صفحه‌دار `{id,name,slug}` | کاربر مجاز به ایجاد، انتقال یا مدیریت تیکت |
 | `GET /catalog/sections/?system_id=…` | فهرست صفحه‌دار `{id,name,slug,system_id}` | همان |
 | `GET /catalog/subsections/?section_id=…` | فهرست صفحه‌دار `{id,name,slug,section_id,is_routable}` | همان |
-| `GET /catalog/assignees/?subsection_id=…` | فهرست صفحه‌دار `{id,display_name}` از اعضای فعال تیم مؤثر؛ مجموعهٔ خالی برای مقصد بدون تیم | همان |
+| `GET /catalog/assignees/?system_id=…&section_id=…` | فهرست صفحه‌دار `{id,display_name}` از اعضای فعال تیم‌های مؤثر. `subsection_id` اختیاری است. | همان |
 
 کاتالوگ فقط مسیرهای فعال را با ترتیب نام و شناسه برمی‌گرداند. سرور در ایجاد، انتقال و تخصیص دوباره رابطهٔ والدها و عضویت فرد را بررسی می‌کند. فهرست افراد اطلاعات ورود، از جمله شمارهٔ دانشجویی و شناسهٔ پشتیبان، را برنمی‌گرداند.
 
@@ -61,8 +61,11 @@
 
 | روش و مسیر | ورودی و فیلتر | پاسخ موفق |
 |---|---|---|
-| `GET /tickets/` | `scope=mine\|queue\|all`، `status`، `priority`، `system_id`، `section_id`، `subsection_id`، `q` روی عنوان، `ordering=updated_at\|-updated_at\|created_at\|-created_at` | `200`، فهرست صفحه‌دار `TicketSummary`؛ پیش‌فرض ترتیب `-updated_at` |
-| `POST /tickets/` | multipart با `system_id,section_id,subsection_id,subject,body`؛ `assignee_id` اختیاری، `priority` اختیاری، فایل‌ها در `attachments` تکرارشونده. برای درخواست بدون فایل JSON نیز پذیرفته می‌شود. | `201 TicketDetail`؛ درخواست‌کننده از JWT و تیم از مسیر تعیین می‌شود |
+| `GET /tickets/` | `scope`، `status`، `closed`، `priority`، شناسهٔ سامانه، بخش، زیربخش، تیم و مسئول، `date_from,date_to`، `q` روی عنوان و شماره. `ordering` زمان ایجاد، تغییر یا اولویت را می‌پذیرد. | `200`، فهرست صفحه‌دار `TicketSummary`؛ پیش‌فرض ترتیب `-updated_at` |
+| `POST /tickets/` | `system_id,section_id,subject,body` الزامی‌اند. `subsection_id,assignee_id,priority` اختیاری‌اند. JSON برای متن یا multipart با کلید تکرارشوندهٔ `attachments`. | `201 TicketDetail`؛ درخواست‌کننده از JWT و تیم از مسیر تعیین می‌شود |
+| `GET /tickets/overview/` | — | شمارش تیکت‌های قابل دسترسی برای نمای کلی |
+| `GET /tickets/filter-options/` | — | گزینه‌های فیلتر استخراج‌شده از تیکت‌های قابل دسترسی |
+| `GET /tickets/upload-options/` | — | حداکثر تعداد فایل و سقف بایت هر پسوند |
 | `GET /tickets/{ticket_id}/` | — | `200 TicketDetail` |
 | `GET /tickets/{ticket_id}/messages/` | صفحه‌بندی | `200`، فهرست `TicketMessage` به ترتیب صعودی؛ رابط می‌تواند با `count` به صفحهٔ آخر برود |
 | `POST /tickets/{ticket_id}/messages/` | `{body}` یا multipart با `body` و `attachments` تکرارشونده | `201 TicketMessage` |
@@ -80,7 +83,7 @@
 | نوع | فیلدهای پاسخ |
 |---|---|
 | `PersonSummary` | `id, display_name` |
-| `TicketSummary` | `id, subject, status, priority, created_at, updated_at, created_by, route, assigned_team, assignee, closed_at` |
+| `TicketSummary` | `id, ticket_number, subject, status, priority, created_at, updated_at, created_by, route, assigned_team, assignee, closed_at` |
 | `TicketDetail` | فیلدهای `TicketSummary` به‌همراه `created_by_me` و `allowed_actions` شامل موارد مجاز از `REPLY,CLOSE,CHANGE_STATUS,CHANGE_PRIORITY,TRANSFER,ASSIGN,FEEDBACK`؛ پیام‌ها و رخدادها جداگانه صفحه‌بندی می‌شوند |
 | `TicketMessage` | `id, author, author_kind, body, attachments, created_at` |
 | `Attachment` | `id, original_name, content_type, size_bytes, download_url`؛ URL نسبی و تحت کنترل API |

@@ -42,12 +42,12 @@ Ticketing/
 │   ├── compose.yaml        # محل پیشنهادی در فاز زیرساخت
 │   ├── Dockerfile          # تصویر بک‌اند
 │   └── README.md           # راهنمای یکپارچهٔ اجرا، دادهٔ اولیه و API
-└── Ticketing_Frontend/
+└── Ticketing-Frontend/
     ├── Dockerfile          # تصویر فرانت‌اند
     └── README.md           # توسعهٔ محلی رابط و مهارت‌ها
 ```
 
-Compose در ریشهٔ بک‌اند قرار می‌گیرد. build context بک‌اند `.` و context فرانت‌اند `../Ticketing_Frontend` خواهد بود. این نام و مسیر نسبی مطابق Workspace فعلی است. دستورهای clone در README اصلی باید نام پوشهٔ مقصد را صریحاً تعیین کنند. سازوکار resolve مسیر build در [مستند Compose](https://docs.docker.com/reference/compose-file/build/) آمده است.
+Compose در ریشهٔ بک‌اند قرار دارد. build context بک‌اند `.` و پیش‌فرض فرانت‌اند `../Ticketing-Frontend` است. برای cloneهایی با نام متفاوت می‌توان `TICKETING_FRONTEND_CONTEXT` را در محیط تنظیم کرد. [مستند Compose](https://docs.docker.com/reference/compose-file/build/)
 
 | سرویس یا volume | مسئولیت |
 |---|---|
