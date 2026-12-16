@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Case, Count, Exists, IntegerField, Min, OuterRef, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from drf_spectacular.utils import OpenApiTypes, extend_schema
@@ -18,7 +18,7 @@ from config.pagination import StandardPagination
 
 from . import workflow
 from .files import FILE_LIMITS, FILE_TYPES, MAX_FILES, save_attachments, ticket_transaction, validate_attachments
-from .models import Priority, Status, Ticket, TicketAttachment, TicketEvent, TicketMessage
+from .models import MessageRead, Priority, Status, Ticket, TicketAttachment, TicketEvent, TicketMessage
 
 
 class RouteSerializer(serializers.Serializer):
@@ -73,10 +73,17 @@ class AttachmentOutput(serializers.ModelSerializer):
 class MessageOutput(serializers.ModelSerializer):
     author = PersonSerializer()
     attachments = AttachmentOutput(many=True)
+    read_at = serializers.SerializerMethodField()
 
     class Meta:
         model = TicketMessage
-        fields = ("id", "author", "author_kind", "is_internal", "body", "attachments", "created_at")
+        fields = ("id", "author", "author_kind", "is_internal", "body", "attachments", "created_at", "read_at")
+
+    def get_read_at(self, message) -> str | None:
+        if self.context["request"].user.pk == message.author_id:
+            value = getattr(message, "recipient_read_at", None)
+            return serializers.DateTimeField().to_representation(value) if value else None
+        return None
 
 
 class EventOutput(serializers.ModelSerializer):
@@ -109,6 +116,8 @@ class TicketFilter(serializers.Serializer):
     scope = serializers.ChoiceField(choices=["mine", "queue", "team", "individual", "all"], required=False)
     status = serializers.ChoiceField(choices=Status.choices, required=False)
     closed = serializers.BooleanField(required=False)
+    unread = serializers.BooleanField(required=False)
+    awaiting_support = serializers.BooleanField(required=False)
     priority = serializers.ChoiceField(choices=Priority.choices, required=False)
     system_id = serializers.UUIDField(required=False)
     section_id = serializers.UUIDField(required=False)
@@ -205,6 +214,18 @@ class TicketList(generics.ListCreateAPIView):
             elif scope == "individual":
                 queryset = queryset.filter(assignee=user)
         ordering = filters.pop("ordering")
+        if (unread := filters.pop("unread", None)) is not None:
+            messages = TicketMessage.objects.filter(ticket_id=OuterRef("pk")).exclude(author=user).exclude(
+                pk__in=MessageRead.objects.filter(reader=user).values("message_id"),
+            )
+            if user.role != Role.ADMIN:
+                messages = messages.filter(is_internal=False) if user.role == Role.STUDENT else messages.filter(
+                    Q(is_internal=False) | ~Q(ticket__created_by=user),
+                )
+            lookup = Exists(messages)
+            queryset = queryset.filter(lookup if unread else ~lookup)
+        if filters.pop("awaiting_support", False):
+            queryset = queryset.filter(status__in=[Status.OPEN, Status.IN_PROGRESS])
         closed = filters.pop("closed", None)
         if closed is not None:
             queryset = queryset.filter(status=Status.CLOSED) if closed else queryset.exclude(status=Status.CLOSED)
@@ -265,7 +286,11 @@ class Messages(TicketObject, generics.ListCreateAPIView):
 
     def get_queryset(self):
         ticket = self.ticket()
-        return self.visible_messages(ticket).select_related("author").prefetch_related("attachments")
+        owner_reply = Q(author_kind=TicketMessage.Kind.OWNER, reads__reader__role=Role.SUPPORTER)
+        support_reply = ~Q(author_kind=TicketMessage.Kind.OWNER) & Q(reads__reader_id=ticket.created_by_id)
+        return self.visible_messages(ticket).annotate(
+            recipient_read_at=Min("reads__read_at", filter=Q(is_internal=True) | owner_reply | support_reply),
+        ).select_related("author").prefetch_related("attachments").order_by("created_at", "id")
 
     @extend_schema(request=multipart_schema(ReplyInput), responses={201: MessageOutput})
     def post(self, request, *args, **kwargs):
@@ -285,6 +310,28 @@ class Messages(TicketObject, generics.ListCreateAPIView):
             )
             save_attachments(message, data.validated_data.get("attachments", []), stored)
         return Response(self.get_serializer(message).data, status=status.HTTP_201_CREATED)
+
+
+class ReadInput(serializers.Serializer):
+    message_ids = serializers.ListField(child=serializers.UUIDField(), max_length=100)
+
+
+class MessageReads(TicketObject, generics.GenericAPIView):
+    serializer_class = ReadInput
+
+    @extend_schema(request=ReadInput, responses={204: None})
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        ticket = self.ticket(lock=True)
+        data = self.get_serializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        visible = self.visible_messages(ticket).filter(pk__in=data.validated_data["message_ids"]).exclude(
+            author=request.user,
+        ).values_list("pk", flat=True)
+        MessageRead.objects.bulk_create(
+            [MessageRead(message_id=pk, reader=request.user) for pk in visible], ignore_conflicts=True,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class History(TicketObject, generics.ListAPIView):

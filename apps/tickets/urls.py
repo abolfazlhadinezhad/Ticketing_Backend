@@ -2,7 +2,7 @@ from django.urls import path
 
 from .api import (
     Assign, AvailableAssignees, ChangePriority, ChangeStatus, Details, Download,
-    FilterOptions, History, Messages, Overview, TicketList, Transfer, UploadOptions,
+    FilterOptions, History, MessageReads, Messages, Overview, TicketList, Transfer, UploadOptions,
 )
 
 
@@ -13,6 +13,7 @@ urlpatterns = [
     path("overview/", Overview.as_view(), name="ticket-overview"),
     path("<uuid:pk>/", Details.as_view(), name="ticket-detail"),
     path("<uuid:pk>/messages/", Messages.as_view(), name="ticket-messages"),
+    path("<uuid:pk>/messages/read/", MessageReads.as_view(), name="ticket-message-reads"),
     path("<uuid:pk>/history/", History.as_view(), name="ticket-history"),
     path("<uuid:pk>/status/", ChangeStatus.as_view(), name="ticket-status"),
     path("<uuid:pk>/priority/", ChangePriority.as_view(), name="ticket-priority"),

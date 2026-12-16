@@ -96,6 +96,15 @@ class TicketMessage(models.Model):
         indexes = [models.Index(fields=["ticket", "created_at"])]
 
 
+class MessageRead(models.Model):
+    message = models.ForeignKey(TicketMessage, models.CASCADE, related_name="reads")
+    reader = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE)
+    read_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["message", "reader"], name="ticket_message_read_once")]
+
+
 class TicketEvent(models.Model):
     class Kind(models.TextChoices):
         CREATED = "CREATED", "Created"

@@ -205,3 +205,25 @@ class TicketTests(APITestCase):
             detail = self.client.get(reverse("ticket-detail", args=[ticket["id"]])).data
             self.assertEqual(detail["status"], ticket["status"])
             self.assertEqual(detail["updated_at"], ticket["updated_at"])
+
+    def test_receipts_and_unread_inbox_respect_visibility(self):
+        ticket = self.create()
+        messages = reverse("ticket-messages", args=[ticket["id"]])
+        receipt = reverse("ticket-message-reads", args=[ticket["id"]])
+        first = self.client.get(messages).data["results"][0]["id"]
+        self.as_user(self.supporter)
+        self.assertEqual(self.client.get(self.list_url, {"unread": "true"}).data["count"], 1)
+        note = self.client.post(messages, {"body": "Staff only", "is_internal": True}, format="json").data
+        self.assertEqual(self.client.post(receipt, {"message_ids": [first]}, format="json").status_code, 204)
+        self.assertEqual(self.client.get(self.list_url, {"unread": "true"}).data["count"], 0)
+        self.as_user(self.owner)
+        timestamp = self.client.get(messages).data["results"][0]["read_at"]
+        self.assertIsNotNone(timestamp)
+        self.assertEqual(self.client.get(self.list_url, {"unread": "true"}).data["count"], 0)
+        self.assertEqual(self.client.post(receipt, {"message_ids": [note["id"]]}, format="json").status_code, 204)
+        self.as_user(self.supporter)
+        self.client.post(receipt, {"message_ids": [first]}, format="json")
+        notes = [item for item in self.client.get(messages).data["results"] if item["is_internal"]]
+        self.assertIsNone(notes[0]["read_at"])
+        self.as_user(self.owner)
+        self.assertEqual(self.client.get(messages).data["results"][0]["read_at"], timestamp)
