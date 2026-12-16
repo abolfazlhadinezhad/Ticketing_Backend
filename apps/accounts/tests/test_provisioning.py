@@ -7,12 +7,12 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
-from ..models import ProfessorProfile, StudentProfile, User
+from ..models import SupporterProfile, StudentProfile, User
 
 
 class AcademicImportTests(TestCase):
     def import_csv(self, role, rows, **options):
-        field = "student_number" if role == "student" else "professor_code"
+        field = "student_number" if role == "student" else "supporter_code"
         with TemporaryDirectory() as directory:
             file = Path(directory) / "roster.csv"
             with file.open("w", newline="", encoding="utf-8-sig") as roster:
@@ -37,11 +37,11 @@ class AcademicImportTests(TestCase):
         self.assertFalse(user.is_active)
         self.assertTrue(user.check_password("changed-test-password"))
 
-    def test_professor_code_and_dry_run(self):
-        self.import_csv("professor", [("00-ab", "Professor", str(7).zfill(10))], dry_run=True)
-        self.assertFalse(ProfessorProfile.objects.exists())
-        self.import_csv("professor", [("00-ab", "Professor", str(7).zfill(10))])
-        self.assertTrue(ProfessorProfile.objects.filter(professor_code="00-AB").exists())
+    def test_supporter_code_and_dry_run(self):
+        self.import_csv("supporter", [("00-ab", "Supporter", str(7).zfill(10))], dry_run=True)
+        self.assertFalse(SupporterProfile.objects.exists())
+        self.import_csv("supporter", [("00-ab", "Supporter", str(7).zfill(10))])
+        self.assertTrue(SupporterProfile.objects.filter(supporter_code="00-AB").exists())
 
     def test_malformed_row_rolls_back_previous_rows(self):
         with self.assertRaisesMessage(CommandError, "row 3"):

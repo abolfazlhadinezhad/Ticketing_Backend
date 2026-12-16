@@ -11,7 +11,7 @@ class PasswordAndRoleTests(APITestCase):
     def setUpTestData(cls):
         cls.initial = str(4).zfill(10)
         cls.new_password = "new-phrase-for-tests-80!"
-        provision_academic_account(Role.PROFESSOR, "TEST-02", "Professor", cls.initial)
+        provision_academic_account(Role.SUPPORTER, "TEST-02", "Supporter", cls.initial)
         User.objects.create_superuser("test-admin", "Administrator", cls.new_password)
 
     def setUp(self):
@@ -24,7 +24,7 @@ class PasswordAndRoleTests(APITestCase):
         }, format="json", HTTP_X_CSRFTOKEN=csrf)
 
     def test_password_change_invalidates_access_and_refresh_and_preserves_exact_password(self):
-        old = self.login(Role.PROFESSOR, "TEST-02", self.initial)
+        old = self.login(Role.SUPPORTER, "TEST-02", self.initial)
         headers = {"HTTP_AUTHORIZATION": "Bearer " + old.data["access"],
                    "HTTP_X_CSRFTOKEN": old.data["csrf_token"]}
         exact_new_password = self.new_password + " "
@@ -35,11 +35,11 @@ class PasswordAndRoleTests(APITestCase):
         self.assertEqual(self.client.get(AUTH + "me/", **headers).status_code, 401)
         self.client.cookies["ticketing_refresh"] = old.cookies["ticketing_refresh"].value
         self.assertEqual(self.client.post(AUTH + "refresh/", **headers).status_code, 401)
-        self.assertEqual(self.login(Role.PROFESSOR, "TEST-02", self.initial).status_code, 401)
-        self.assertEqual(self.login(Role.PROFESSOR, "TEST-02", exact_new_password).status_code, 200)
+        self.assertEqual(self.login(Role.SUPPORTER, "TEST-02", self.initial).status_code, 401)
+        self.assertEqual(self.login(Role.SUPPORTER, "TEST-02", exact_new_password).status_code, 200)
 
     def test_password_change_validation_does_not_log_out_user(self):
-        old = self.login(Role.PROFESSOR, "TEST-02", self.initial)
+        old = self.login(Role.SUPPORTER, "TEST-02", self.initial)
         headers = {"HTTP_AUTHORIZATION": "Bearer " + old.data["access"],
                    "HTTP_X_CSRFTOKEN": old.data["csrf_token"]}
         weak = self.client.post(AUTH + "password/change/", {
@@ -51,9 +51,9 @@ class PasswordAndRoleTests(APITestCase):
 
     @override_settings(DEBUG=False)
     def test_production_schema_respects_the_role_from_database(self):
-        professor = self.login(Role.PROFESSOR, "TEST-02", self.initial)
-        professor_header = "Bearer " + professor.data["access"]
-        self.assertEqual(self.client.get("/api/v1/schema/", HTTP_AUTHORIZATION=professor_header).status_code, 403)
+        supporter = self.login(Role.SUPPORTER, "TEST-02", self.initial)
+        supporter_header = "Bearer " + supporter.data["access"]
+        self.assertEqual(self.client.get("/api/v1/schema/", HTTP_AUTHORIZATION=supporter_header).status_code, 403)
         admin = self.login(Role.ADMIN, "test-admin", self.new_password)
         self.assertTrue(admin.data["user"]["capabilities"]["can_view_admin_dashboard"])
         admin_header = "Bearer " + admin.data["access"]

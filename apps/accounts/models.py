@@ -6,13 +6,12 @@ from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 
-from .identifiers import PROFESSOR_CODE, STUDENT_NUMBER, login_name_for
+from .identifiers import STUDENT_NUMBER, SUPPORTER_CODE, login_name_for
 
 
 class Role(models.TextChoices):
     ADMIN = "ADMIN", "Administrator"
     STUDENT = "STUDENT", "Student"
-    PROFESSOR = "PROFESSOR", "Professor"
     SUPPORTER = "SUPPORTER", "Supporter"
 
 
@@ -21,7 +20,7 @@ class UserManager(BaseUserManager):
 
     def create_user(self, login_name, display_name, password=None, **extra_fields):
         role = extra_fields.get("role", Role.SUPPORTER)
-        if role in {Role.STUDENT, Role.PROFESSOR}:
+        if role in {Role.STUDENT, Role.SUPPORTER}:
             login_name = login_name.removeprefix(f"{role.lower()}:")
         canonical_name = login_name_for(role, login_name)
         if canonical_name is None:
@@ -69,7 +68,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         canonical_name = login_name_for(self.role, identifier)
         if canonical_name is None:
             raise ValidationError({"login_name": "Invalid login name for the selected role."})
-        self.login_name = canonical_name
+        # A migrated supporter may retain an unprefixed internal key. Their
+        # profile, rather than that legacy key, controls admission.
+        if self._state.adding or self.role != Role.SUPPORTER:
+            self.login_name = canonical_name
         self.is_staff = self.role == Role.ADMIN
 
     def save(self, *args, **kwargs):
@@ -100,16 +102,16 @@ class StudentProfile(models.Model):
         return self.user.display_name
 
 
-class ProfessorProfile(models.Model):
+class SupporterProfile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="professor_profile")
-    professor_code = models.CharField(max_length=32, unique=True, validators=[RegexValidator(PROFESSOR_CODE)])
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="supporter_profile")
+    supporter_code = models.CharField(max_length=64, unique=True, validators=[RegexValidator(SUPPORTER_CODE)])
 
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(professor_code__regex=PROFESSOR_CODE),
-                name="professor_code_format",
+                condition=models.Q(supporter_code__regex=SUPPORTER_CODE),
+                name="supporter_code_format",
             ),
         ]
 

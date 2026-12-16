@@ -16,12 +16,12 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("file", type=Path)
-        parser.add_argument("--role", choices=["student", "professor"], required=True)
+        parser.add_argument("--role", choices=["student", "supporter"], required=True)
         parser.add_argument("--dry-run", action="store_true")
 
     def handle(self, *args, **options):
         role = Role(options["role"].upper())
-        identifier_field = "student_number" if role == Role.STUDENT else "professor_code"
+        identifier_field = "student_number" if role == Role.STUDENT else "supporter_code"
         total = created = 0
         row_number = 1
         try:

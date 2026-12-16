@@ -12,7 +12,7 @@ from ...provisioning import provision_academic_account
 
 
 class Command(BaseCommand):
-    help = "Create synthetic student, professor and supporter accounts for development."
+    help = "Create synthetic student, supporter and administrator accounts for development."
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -26,7 +26,11 @@ class Command(BaseCommand):
 
         student_number = str(1).zfill(10)
         provision_academic_account(Role.STUDENT, student_number, "دانشجوی آزمایشی", password)
-        provision_academic_account(Role.PROFESSOR, "DEMO-01", "استاد آزمایشی", password)
-        if not User.objects.filter(login_name="demo-support").exists():
-            User.objects.create_user("demo-support", "پشتیبان آزمایشی", password, role=Role.SUPPORTER)
-        self.stdout.write(f"Demo accounts ready: Student {student_number}, Professor DEMO-01, Supporter demo-support.")
+        provision_academic_account(Role.SUPPORTER, "DEMO-IT", "پشتیبان آزمایشی فناوری اطلاعات", password)
+        provision_academic_account(Role.SUPPORTER, "DEMO-EDU", "پشتیبان آزمایشی آموزش", password)
+        admin = User.objects.filter(login_name="demo-admin").first()
+        if admin is None:
+            User.objects.create_superuser("demo-admin", "مدیر آزمایشی سامانه", password)
+        elif admin.role != Role.ADMIN:
+            raise CommandError("The demo administrator username belongs to another account.")
+        self.stdout.write(f"Demo accounts ready: Student {student_number}, Supporters DEMO-IT and DEMO-EDU, Admin demo-admin.")

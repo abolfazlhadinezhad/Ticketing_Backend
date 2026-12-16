@@ -17,14 +17,18 @@ def has_allowed_identity(user):
     if user.role == Role.STUDENT:
         profile = getattr(user, "student_profile", None)
         return profile is not None and user.login_name == login_name_for(user.role, profile.student_number)
-    if user.role == Role.PROFESSOR:
-        profile = getattr(user, "professor_profile", None)
-        return profile is not None and user.login_name == login_name_for(user.role, profile.professor_code)
-    return user.role == Role.SUPPORTER or (user.role == Role.ADMIN and user.is_staff)
+    if user.role == Role.SUPPORTER:
+        return getattr(user, "supporter_profile", None) is not None
+    return user.role == Role.ADMIN and user.is_staff
 
 
 def authenticate_credentials(role, login_name, password):
-    user = User.objects.select_related("student_profile", "professor_profile").filter(login_name=login_name).first()
+    accounts = User.objects.select_related("student_profile", "supporter_profile").filter(role=role)
+    if role == Role.SUPPORTER:
+        accounts = accounts.filter(supporter_profile__supporter_code=login_name.split(":", 1)[1])
+    else:
+        accounts = accounts.filter(login_name=login_name)
+    user = accounts.first()
     if user is None:
         # Match the password-hashing cost even when the allowlist has no account.
         make_password(password)
@@ -68,7 +72,7 @@ class AccountJWTAuthentication(JWTAuthentication):
             raise AuthenticationFailed("Invalid access token.", code="invalid_token") from None
 
     def get_user(self, validated_token):
-        user = User.objects.select_related("student_profile", "professor_profile").filter(
+        user = User.objects.select_related("student_profile", "supporter_profile").filter(
             pk=validated_token.get(api_settings.USER_ID_CLAIM)
         ).first()
         if user is None or not token_matches_user(validated_token, user):

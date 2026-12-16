@@ -7,6 +7,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from ..authentication import issue_refresh
 from ..models import Role, User
+from ..provisioning import provision_academic_account
 from ..sessions import rotate_refresh
 from .test_login import AUTH
 
@@ -15,7 +16,7 @@ class SessionTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.password = "session-test-password"
-        User.objects.create_user("test-support", "Supporter", cls.password, role=Role.SUPPORTER)
+        provision_academic_account(Role.SUPPORTER, "test-support", "Supporter", cls.password)
 
     def setUp(self):
         self.client = APIClient(enforce_csrf_checks=True)
@@ -55,7 +56,8 @@ class SessionTests(APITestCase):
 
 class RefreshConcurrencyTests(TransactionTestCase):
     def test_only_one_request_can_rotate_the_same_refresh(self):
-        user = User.objects.create_user("test-race", "Supporter", "test-race-password")
+        provision_academic_account(Role.SUPPORTER, "test-race", "Supporter", "test-race-password")
+        user = User.objects.get(login_name="supporter:TEST-RACE")
         refresh = str(issue_refresh(user))
         barrier = Barrier(2, timeout=10)
 

@@ -15,8 +15,8 @@ class LoginTests(APITestCase):
         cls.initial_password = str(9).zfill(10)
         cls.student_number = str(1234).zfill(10)
         provision_academic_account(Role.STUDENT, cls.student_number, "Test Student", cls.initial_password)
-        provision_academic_account(Role.PROFESSOR, "00-AB", "Test Professor", cls.initial_password)
-        User.objects.create_user("test-support", "Test Support", "test-support-password", role=Role.SUPPORTER)
+        provision_academic_account(Role.SUPPORTER, "00-AB", "Test Supporter", cls.initial_password)
+        provision_academic_account(Role.SUPPORTER, "test-support", "Test Support", "test-support-password")
 
     def setUp(self):
         self.client = APIClient(enforce_csrf_checks=True)
@@ -49,11 +49,18 @@ class LoginTests(APITestCase):
         self.assertFalse(current.data["capabilities"]["can_view_admin_dashboard"])
         self.assertNotIn("login_name", current.data)
 
-    def test_professor_code_preserves_leading_zeroes(self):
-        response = self.login(Role.PROFESSOR, "۰۰-ab")
+    def test_supporter_code_preserves_leading_zeroes(self):
+        response = self.login(Role.SUPPORTER, "۰۰-ab")
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data["user"]["role"], Role.PROFESSOR)
-        self.assertFalse(response.data["user"]["capabilities"]["can_support_tickets"])
+        self.assertEqual(response.data["user"]["role"], Role.SUPPORTER)
+        self.assertTrue(response.data["user"]["capabilities"]["can_support_tickets"])
+        self.assertFalse(response.data["user"]["capabilities"]["can_create_ticket"])
+
+    def test_supporter_without_an_allowlisted_profile_is_rejected(self):
+        User.objects.create_user("unlisted", "Unlisted", self.initial_password, role=Role.SUPPORTER)
+        response = self.login(Role.SUPPORTER, "unlisted")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.data["code"], "invalid_credentials")
 
     def test_number_format_and_roster_are_both_checked(self):
         response = self.login(Role.STUDENT, self.student_number[1:])

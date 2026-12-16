@@ -3,11 +3,11 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.forms import BaseUserCreationForm, UserChangeForm
 
-from .models import ProfessorProfile, Role, StudentProfile, User
+from .models import Role, StudentProfile, SupporterProfile, User
 
 
-class StaffCreationForm(BaseUserCreationForm):
-    role = forms.ChoiceField(choices=[(Role.SUPPORTER, Role.SUPPORTER.label), (Role.ADMIN, Role.ADMIN.label)])
+class AdminCreationForm(BaseUserCreationForm):
+    role = forms.ChoiceField(choices=[(Role.ADMIN, Role.ADMIN.label)], initial=Role.ADMIN)
 
     class Meta:
         model = User
@@ -22,8 +22,6 @@ class AccountChangeForm(UserChangeForm):
     def clean(self):
         data = super().clean()
         role = data.get("role", self.instance.role)
-        if "role" in self.fields and role not in {Role.ADMIN, Role.SUPPORTER}:
-            self.add_error("role", "Academic accounts are provisioned by import.")
         if data.get("is_superuser") and role != Role.ADMIN:
             self.add_error("is_superuser", "Only administrators can have superuser privileges.")
         return data
@@ -31,7 +29,7 @@ class AccountChangeForm(UserChangeForm):
 
 @admin.register(User)
 class UserAdmin(DjangoUserAdmin):
-    add_form = StaffCreationForm
+    add_form = AdminCreationForm
     form = AccountChangeForm
     list_display = ("login_name", "display_name", "role", "is_active")
     list_filter = ("role", "is_active", "is_superuser")
@@ -51,9 +49,9 @@ class UserAdmin(DjangoUserAdmin):
     def get_readonly_fields(self, request, obj=None):
         fields = super().get_readonly_fields(request, obj)
         if obj:
-            fields += ("login_name",)
-            if obj.role in {Role.STUDENT, Role.PROFESSOR}:
-                fields += ("role", "is_superuser")
+            fields += ("login_name", "role")
+            if obj.role != Role.ADMIN:
+                fields += ("is_superuser",)
         return fields
 
     def has_add_permission(self, request):
@@ -83,7 +81,7 @@ class StudentProfileAdmin(ImportedProfileAdmin):
     search_fields = ("student_number", "user__display_name")
 
 
-@admin.register(ProfessorProfile)
-class ProfessorProfileAdmin(ImportedProfileAdmin):
-    list_display = ("professor_code", "user")
-    search_fields = ("professor_code", "user__display_name")
+@admin.register(SupporterProfile)
+class SupporterProfileAdmin(ImportedProfileAdmin):
+    list_display = ("supporter_code", "user")
+    search_fields = ("supporter_code", "user__display_name")
