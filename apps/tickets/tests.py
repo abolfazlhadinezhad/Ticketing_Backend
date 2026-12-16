@@ -271,3 +271,23 @@ class TicketTests(APITestCase):
         self.assertEqual(self.client.delete(reverse("saved-reply-detail", args=[shared.data["id"]])).status_code, 404)
         self.as_user(self.destination)
         self.assertEqual(self.client.get(listing).data["count"], 0)
+
+    def test_notification_inbox_only_returns_authorized_recipients(self):
+        ticket = self.create(assignee_id=self.supporter.id)
+        inbox = reverse("notification-list")
+        count = reverse("notification-count")
+        self.as_user(self.supporter)
+        self.assertEqual(self.client.get(count).data["unread_count"], 1)
+        item = self.client.get(inbox, {"unread": "true"}).data["results"][0]
+        self.assertEqual(item["link"], f"/app/tickets/{ticket['id']}")
+        read = reverse("notification-read", args=[item["id"]])
+        first = self.client.post(read).data["read_at"]
+        self.assertEqual(self.client.post(read).data["read_at"], first)
+        self.as_user(self.colleague)
+        self.assertEqual(self.client.post(read).status_code, 404)
+        self.assertEqual(self.client.get(inbox).data["count"], 0)
+        self.as_user(self.owner)
+        self.client.post(reverse("ticket-messages", args=[ticket["id"]]), {"body": "Additional details"}, format="json")
+        self.as_user(self.supporter)
+        self.assertEqual(self.client.get(count).data["unread_count"], 1)
+        self.assertEqual(self.client.post(reverse("notification-read-all")).data["unread_count"], 0)

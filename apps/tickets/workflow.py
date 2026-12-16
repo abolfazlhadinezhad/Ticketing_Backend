@@ -3,7 +3,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.models import Role
 from apps.directory.routing import active_memberships, resolve_assignment, validate_route
-from apps.notifications.models import Notification
+from apps.notifications.service import notify_event
 from config.api_errors import RequestError
 
 from .models import Status, Ticket, TicketEvent, TicketMessage
@@ -70,21 +70,8 @@ def route_snapshot(ticket):
 
 def record(ticket, actor, kind, data=None, notify=None, *, internal=False):
     event = TicketEvent.objects.create(ticket=ticket, actor=actor, kind=kind, data=data or {}, is_internal=internal)
-    if notify:
-        recipients = set()
-        if notify in {"owner", "both"}:
-            if ticket.created_by.is_active:
-                recipients.add(ticket.created_by_id)
-        if notify in {"team", "both"}:
-            members = active_memberships().filter(team_id=ticket.assigned_team_id)
-            if ticket.assignee_id:
-                members = members.filter(supporter_id=ticket.assignee_id)
-            recipients.update(members.values_list("supporter_id", flat=True))
-        recipients.discard(actor.pk)
-        Notification.objects.bulk_create(
-            Notification(recipient_id=recipient, event=event, kind=kind, title="به‌روزرسانی تیکت")
-            for recipient in recipients
-        )
+    if notify and not internal:
+        notify_event(event, ticket, actor, notify)
     return event
 
 
@@ -102,8 +89,8 @@ def initial_ticket(actor, data):
         created_by=actor, section=section, subsection=subsection, assigned_team=team, assignee_id=assignee,
         subject=data["subject"], priority=data["priority"],
     )
-    record(ticket, actor, TicketEvent.Kind.CREATED, route_snapshot(ticket))
-    record(ticket, actor, TicketEvent.Kind.ASSIGNMENT_CHANGED, {"from": None, "to": route_snapshot(ticket)}, notify="team")
+    record(ticket, actor, TicketEvent.Kind.CREATED, route_snapshot(ticket), notify="team")
+    record(ticket, actor, TicketEvent.Kind.ASSIGNMENT_CHANGED, {"from": None, "to": route_snapshot(ticket)})
     return ticket
 
 
@@ -125,9 +112,9 @@ def apply_status(ticket, actor, status, *, notify=None):
     ticket.closed_at = timezone.now() if status == Status.CLOSED else None
     ticket.save(update_fields=["status", "closed_at", "updated_at"])
     data = {"from": previous, "to": status}
-    record(ticket, actor, TicketEvent.Kind.STATUS_CHANGED, data, notify=notify)
+    record(ticket, actor, TicketEvent.Kind.STATUS_CHANGED, data, notify=notify if status != Status.CLOSED else None)
     if status == Status.CLOSED:
-        record(ticket, actor, TicketEvent.Kind.CLOSED, {**route_snapshot(ticket), "cycle": ticket.handling_cycle})
+        record(ticket, actor, TicketEvent.Kind.CLOSED, {**route_snapshot(ticket), "cycle": ticket.handling_cycle}, notify=notify)
 
 
 def add_message(ticket, actor, body, *, initial=False, internal=False):
@@ -158,7 +145,7 @@ def change_priority(ticket, actor, priority):
         previous = ticket.priority
         ticket.priority = priority
         ticket.save(update_fields=["priority", "updated_at"])
-        record(ticket, actor, TicketEvent.Kind.PRIORITY_CHANGED, {"from": previous, "to": priority})
+        record(ticket, actor, TicketEvent.Kind.PRIORITY_CHANGED, {"from": previous, "to": priority}, notify="both")
 
 
 def transfer(ticket, actor, data):
