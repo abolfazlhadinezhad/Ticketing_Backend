@@ -1,0 +1,90 @@
+from django.test import override_settings
+from rest_framework.test import APIClient, APITestCase
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
+
+from ..models import LoginQuota, Role, User
+from ..provisioning import provision_academic_account
+
+
+AUTH = "/api/v1/auth/"
+
+
+class LoginTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.initial_password = str(9).zfill(10)
+        cls.student_number = str(1234).zfill(10)
+        provision_academic_account(Role.STUDENT, cls.student_number, "Test Student", cls.initial_password)
+        provision_academic_account(Role.PROFESSOR, "00-AB", "Test Professor", cls.initial_password)
+        User.objects.create_user("test-support", "Test Support", "test-support-password", role=Role.SUPPORTER)
+
+    def setUp(self):
+        self.client = APIClient(enforce_csrf_checks=True)
+        self.csrf = self.client.get(AUTH + "csrf/").data["csrf_token"]
+
+    def login(self, role, identifier, password=None):
+        return self.client.post(AUTH + "login/", {
+            "login_type": role, "identifier": identifier,
+            "password": self.initial_password if password is None else password,
+        }, format="json", HTTP_X_CSRFTOKEN=self.csrf)
+
+    @override_settings(SECURE_COOKIES=True)
+    def test_allowed_student_can_log_in_and_read_current_user(self):
+        persian_digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+        response = self.login(Role.STUDENT, self.student_number.translate(persian_digits))
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["expires_in"], 300)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        cookie = response.cookies["ticketing_refresh"]
+        self.assertTrue(cookie["httponly"])
+        self.assertTrue(cookie["secure"])
+        self.assertEqual(cookie["samesite"], "Lax")
+        self.assertEqual(cookie["path"], AUTH)
+        self.assertNotEqual(response.data["csrf_token"], self.csrf)
+        self.assertEqual(OutstandingToken.objects.get().token, "")
+        current = self.client.get(AUTH + "me/", HTTP_AUTHORIZATION="Bearer " + response.data["access"])
+        self.assertEqual(current.status_code, 200, current.data)
+        self.assertEqual(current.data["role"], Role.STUDENT)
+        self.assertTrue(current.data["capabilities"]["can_create_ticket"])
+        self.assertFalse(current.data["capabilities"]["can_view_admin_dashboard"])
+        self.assertNotIn("login_name", current.data)
+
+    def test_professor_code_preserves_leading_zeroes(self):
+        response = self.login(Role.PROFESSOR, "۰۰-ab")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["user"]["role"], Role.PROFESSOR)
+        self.assertFalse(response.data["user"]["capabilities"]["can_support_tickets"])
+
+    def test_number_format_and_roster_are_both_checked(self):
+        response = self.login(Role.STUDENT, self.student_number[1:])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("identifier", response.data["fields"])
+        same_year = self.student_number[:3] + "8765432"
+        self.assertEqual(self.login(Role.STUDENT, same_year).data["code"], "invalid_credentials")
+        User.objects.create_user("7".zfill(10), "No profile", self.initial_password, role=Role.STUDENT)
+        self.assertEqual(self.login(Role.STUDENT, "7".zfill(10)).status_code, 401)
+
+    def test_wrong_password_or_role_does_not_disclose_the_account(self):
+        wrong_password = self.login(Role.STUDENT, self.student_number, "wrong")
+        wrong_role = self.login(Role.ADMIN, "test-support", "test-support-password")
+        self.assertEqual(wrong_password.status_code, 401)
+        self.assertEqual(wrong_password.data, wrong_role.data)
+        self.assertNotIn("ticketing_refresh", wrong_password.cookies)
+
+    def test_write_requires_csrf_and_current_user_requires_bearer(self):
+        missing_csrf = self.client.post(AUTH + "login/", {}, format="json")
+        self.assertEqual(missing_csrf.status_code, 403)
+        self.assertEqual(missing_csrf.data["code"], "csrf_failed")
+        bad_origin = self.client.post(AUTH + "login/", {}, format="json",
+                                       HTTP_X_CSRFTOKEN=self.csrf, HTTP_ORIGIN="https://invalid.example")
+        self.assertEqual(bad_origin.status_code, 403)
+        self.assertEqual(self.client.get(AUTH + "me/").status_code, 401)
+
+    def test_quota_is_shared_across_clients_and_contains_no_identifier(self):
+        for _ in range(10):
+            self.assertEqual(self.login(Role.STUDENT, self.student_number, "incorrect").status_code, 401)
+        response = self.login(Role.STUDENT, self.student_number)
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.data["code"], "rate_limited")
+        self.assertGreater(int(response["Retry-After"]), 0)
+        self.assertTrue(all(self.student_number not in key for key in LoginQuota.objects.values_list("key", flat=True)))

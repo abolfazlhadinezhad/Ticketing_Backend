@@ -1,0 +1,103 @@
+from django.conf import settings
+from django.middleware.csrf import get_token, rotate_token
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.authentication import CSRFCheck
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.settings import api_settings
+
+from config.api_errors import ErrorSerializer, RequestError
+
+from .authentication import authenticate_credentials, issue_refresh
+from .identifiers import login_name_for
+from .permissions import user_capabilities
+from .quotas import enforce_login_quota
+from .serializers import CSRFSerializer, LoginResultSerializer, LoginSerializer, UserSelfSerializer
+
+
+REFRESH_COOKIE = "ticketing_refresh"
+REFRESH_PATH = "/api/v1/auth/"
+CSRF_HEADER = OpenApiParameter("X-CSRFToken", str, OpenApiParameter.HEADER, required=True)
+
+
+def user_data(user):
+    return UserSelfSerializer({
+        "id": user.pk,
+        "display_name": user.display_name,
+        "role": user.role,
+        "capabilities": user_capabilities(user),
+    }).data
+
+
+def session_response(user, refresh, **extra):
+    response = Response({
+        "access": str(refresh.access_token),
+        "expires_in": int(api_settings.ACCESS_TOKEN_LIFETIME.total_seconds()),
+        "user": user_data(user),
+        **extra,
+    })
+    response.set_cookie(
+        REFRESH_COOKIE, str(refresh), path=REFRESH_PATH, httponly=True,
+        secure=settings.SECURE_COOKIES, samesite="Lax",
+        max_age=int(api_settings.REFRESH_TOKEN_LIFETIME.total_seconds()),
+    )
+    return response
+
+
+class AuthView(APIView):
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+class CookiePostView(AuthView):
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        check = CSRFCheck(lambda request: None)
+        check.process_request(request)
+        if check.process_view(request, None, (), {}):
+            raise PermissionDenied("CSRF validation failed.", code="csrf_failed")
+
+
+class CSRFView(AuthView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(responses={200: CSRFSerializer})
+    def get(self, request):
+        return Response({"csrf_token": get_token(request)})
+
+
+class LoginView(CookiePostView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        parameters=[CSRF_HEADER],
+        request=LoginSerializer,
+        responses={200: LoginResultSerializer, 400: ErrorSerializer, 401: ErrorSerializer,
+                   403: ErrorSerializer, 429: ErrorSerializer},
+    )
+    def post(self, request):
+        serializer = LoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        role = serializer.validated_data["login_type"]
+        login_name = login_name_for(role, serializer.validated_data["identifier"])
+        enforce_login_quota(request, login_name)
+        if login_name is None:
+            raise ValidationError({"identifier": "Invalid identifier format."})
+
+        user = authenticate_credentials(role, login_name, serializer.validated_data["password"])
+        if user is None:
+            raise RequestError(401, "invalid_credentials", "Invalid credentials.")
+        rotate_token(request)
+        return session_response(user, issue_refresh(user), csrf_token=get_token(request))
+
+
+class CurrentUserView(AuthView):
+    @extend_schema(responses={200: UserSelfSerializer, 401: ErrorSerializer})
+    def get(self, request):
+        return Response(user_data(request.user))

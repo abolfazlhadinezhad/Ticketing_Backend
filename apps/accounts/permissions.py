@@ -1,0 +1,18 @@
+from rest_framework.permissions import BasePermission
+
+from .models import Role
+
+
+def user_capabilities(user):
+    return {
+        "can_create_ticket": user.role in {Role.STUDENT, Role.PROFESSOR},
+        "can_support_tickets": user.role in {Role.SUPPORTER, Role.ADMIN},
+        "can_post_faq_answer": user.role in {Role.STUDENT, Role.SUPPORTER},
+        "can_view_admin_dashboard": user.role == Role.ADMIN and user.is_staff,
+    }
+
+
+class IsAdministrator(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return user.is_authenticated and user.is_active and user_capabilities(user)["can_view_admin_dashboard"]
