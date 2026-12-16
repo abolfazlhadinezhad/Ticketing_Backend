@@ -1,6 +1,8 @@
 # سامانهٔ تیکتینگ دانشگاه صنعتی نوشیروانی بابل
 
-این مخزن شامل Django، API و پیکربندی اجرای یکپارچهٔ دو مخزن است. ورود و نشست، پایگاه دانش عمومی و گردش تیکت با تیم، مکالمه، پیوست خصوصی و تاریخچه در دسترس‌اند. [راهنمای مدیریت تیکت](docs/ticketing.md)
+این سامانه پایگاه دانش عمومی و گردش تیکت دانشگاه را در سه نقش دانشجو، پشتیبان و مدیر ارائه می‌کند. یادداشت داخلی، پاسخ آماده، رسید مشاهده، اعلان، ارزیابی چرخهٔ رسیدگی و داشبورد مدیریتی روی دادهٔ واقعی در دسترس‌اند. بک‌اند از Django، DRF، PostgreSQL و JWT استفاده می‌کند. رابط در مخزن مجاور با React، Vite، Tailwind و فونت Yekan Bakh ساخته می‌شود. [راهنمای مدیریت تیکت](docs/ticketing.md)
+
+پیش‌نیاز اجرای یکپارچه Docker و Compose است. اسکریپت راه‌اندازی مسیر خصوصی به Python روی میزبان نیاز دارد و توسعهٔ مستقل رابط به Node.js مطابق `package.json` نیاز دارد. [استقرار و تنظیمات محیط](docs/deployment.md) · [بررسی امنیت](docs/security.md)
 
 ## راه‌اندازی پایگاه دانش
 
@@ -31,6 +33,7 @@ Compose پس از آماده‌شدن PostgreSQL، migrationها را با سر�
 |---|---|
 | `/` و `/login` | صفحهٔ عمومی و ورود دانشجو و پشتیبان |
 | `/app/admin/analytics` | پنل اختصاصی React پس از احراز هویت مدیر |
+| `/app/tickets` و `/app/notifications` | صندوق تیکت‌ها و اعلان‌ها پس از ورود |
 | `/admin/` | Django Admin پس از ورود خصوصی مدیر |
 | `/api/v1/health/` | وضعیت اتصال PostgreSQL |
 | `/api/v1/docs/` | Swagger |
@@ -42,30 +45,30 @@ Swagger و schema در حالت توسعه باز هستند. با `DJANGO_DEBUG
 
 ```powershell
 docker compose exec backend python manage.py createsuperuser
-docker compose exec backend python manage.py seed_demo_accounts
+docker compose exec backend python manage.py seed_demo_data
 ```
 
-دستور اول برای ساخت مدیر دلخواه است. دستور دوم با `DJANGO_DEBUG=1` چهار حساب ساختگی در سه نقش می‌سازد. هر دستور رمز را تعاملی می‌گیرد. اجرای دوبارهٔ seed رمز حساب موجود را حفظ می‌کند.
+دستور اول یک مدیر می‌سازد. دستور دوم در حالت `DJANGO_DEBUG=1` پنج حساب ساختگی همراه کاتالوگ، تیکت، بازخورد، اعلان و FAQ نمونه می‌سازد. هر دستور رمز را تعاملی می‌گیرد. اجرای دوبارهٔ seed رمز حساب موجود را حفظ می‌کند.
 
 | نوع حساب | شناسهٔ آزمایشی |
 |---|---|
-| دانشجو | `0000000001` |
+| دانشجو | `0000000001`، `0000000002` |
 | پشتیبان فناوری اطلاعات | `DEMO-IT` |
 | پشتیبان آموزش | `DEMO-EDU` |
 | مدیر سامانه | `demo-admin` در seed یا نام کاربری انتخاب‌شده در `createsuperuser` |
 
-رمز حساب‌های ایجادشده توسط seed همان رمزی است که هنگام seed وارد می‌کنید. برای seed غیرتعاملی، `TICKETING_DEMO_PASSWORD` را به فرآیند بدهید. پشتیبان‌های نمونه برای دو حوزهٔ کاری آماده‌اند. عضویت و مسئولیت تیمی در فاز کاتالوگ اضافه می‌شود.
+رمز حساب‌های ایجادشده توسط seed همان رمزی است که هنگام seed وارد می‌کنید. برای seed غیرتعاملی، `TICKETING_DEMO_PASSWORD` را به فرآیند بدهید. [جزئیات Seed و Import](docs/seed-and-import.md)
 
 ## ورود فهرست مجاز دانشگاه
 
-فایل CSV را خارج از هر دو مخزن نگه دارید. encoding باید UTF-8 باشد. ستون‌های دانشجو `student_number,display_name,national_id` و ستون‌های پشتیبان `supporter_code,display_name,national_id` هستند. import شماره و کد را رشته می‌خواند، صفرهای ابتدایی را نگه می‌دارد و رمز اولیه را با `set_password` هش می‌کند. اجرای دوباره رمز یا وضعیت فعال حساب موجود را تغییر نمی‌دهد. ایجاد مدیر از مسیر مستقل `createsuperuser` یا Django Admin انجام می‌شود.
+فایل CSV را خارج از هر دو مخزن نگه دارید. ستون‌های الزامی دانشجو `student_id,national_id` و ستون‌های الزامی پشتیبان `supporter_code,national_id,full_name` هستند. ابتدا dry run بگیرید. [قالب CSV و ستون‌های اختیاری](docs/seed-and-import.md#واردکردن-csv)
 
 ```powershell
 $rosterPath = (Resolve-Path 'PATH_TO_PRIVATE_ROSTER.csv').Path
-docker compose run --rm --no-deps --volume "${rosterPath}:/run/roster.csv:ro" backend python manage.py import_academic_accounts /run/roster.csv --role student --dry-run
+docker compose run --rm --no-deps --volume "${rosterPath}:/run/roster.csv:ro" backend python manage.py import_students --file /run/roster.csv --dry-run
 ```
 
-پس از بررسی نتیجه، همان دستور را بدون `--dry-run` اجرا کنید. برای فایل پشتیبانان `--role supporter` را بدهید. سطر معیوب کل import را rollback می‌کند و پیام خطا شمارهٔ سطر را بدون مقدار حساس نشان می‌دهد.
+پس از بررسی نتیجه، همان دستور را بدون `--dry-run` اجرا کنید. برای فایل پشتیبانان از `import_supporters --file /run/roster.csv` استفاده کنید. سطر معیوب کل import را بازمی‌گرداند و گزارش خطا شامل شمارهٔ ردیف است.
 
 ## ارتقای حساب‌های قبلی
 

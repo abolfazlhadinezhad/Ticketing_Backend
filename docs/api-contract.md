@@ -1,6 +1,6 @@
 # قرارداد REST API
 
-مخزن بک‌اند مالک قرارداد است و OpenAPI تولیدشده از view و serializerهای DRF مرجع اجرایی است. مسیرهای احراز هویت، سلامت، مستندات و FAQ پیاده‌سازی شده‌اند. بخش‌های کاتالوگ، تیکت، اعلان و آمار، قرارداد طراحی فازهای بعد هستند. تغییر ناسازگار در نسخهٔ API جدید انجام می‌شود و تغییر قرارداد همراه تست و راهنمای مهاجرت فرانت‌اند ثبت می‌شود.
+مخزن بک‌اند مالک قرارداد است. سند OpenAPI تولیدشده از view و serializerهای DRF قرارداد اجرایی احراز هویت، سلامت، FAQ، کاتالوگ، تیکت، اعلان، Audit و آمار است.
 
 ## قواعد مشترک
 
@@ -75,8 +75,12 @@
 | `POST /tickets/{ticket_id}/assignment/` | `{assignee_id}`؛ `null` برای تخصیص گروهی تیم جاری | `200 TicketDetail`؛ مدیر |
 | `POST /tickets/{ticket_id}/transfer/` | `{system_id,section_id,subsection_id,assignee_id?,reason}`؛ دلیل کوتاه و اجباری | `204`؛ مجوز فرستنده ممکن است با انتقال پایان یابد |
 | `GET /tickets/{ticket_id}/attachments/{attachment_id}/download/` | Bearer؛ فایل باید متعلق به یکی از پیام‌های همان تیکت باشد | `200` stream باینری؛ `Content-Disposition: attachment`، `X-Content-Type-Options: nosniff` و `Cache-Control: private, no-store` |
-| `GET /tickets/{ticket_id}/feedback/` | دانشجوی ثبت‌کننده یا مدیر | `200 TicketFeedback` یا `404` برای رکورد غایب |
+| `GET /tickets/{ticket_id}/feedback/` | ثبت‌کننده یا مدیر | `200` آرایهٔ بازخوردهای چرخه‌ها |
 | `PUT /tickets/{ticket_id}/feedback/` | `{rating,comment,tags}`؛ دانشجوی مالک، پس از بسته‌شدن | `201` برای ثبت اول یا `200` برای ویرایش، با `TicketFeedback` |
+| `POST /tickets/{ticket_id}/reopen/` | دانشجوی مالک، حداکثر دو بار برای هر تیکت | `204` چرخهٔ جدید، بازخورد قبلی محفوظ |
+| `POST /tickets/{ticket_id}/messages/read/` | `{message_ids: []}` تا ۱۰۰ شناسهٔ قابل مشاهده | `204`، زمان اولین مشاهده حفظ می‌شود |
+| `GET/POST /tickets/saved-replies/` | `q,category,ticket_id` برای فهرست مجاز، پشتیبان برای پاسخ شخصی، مدیر برای تیم | فهرست صفحه‌دار یا `201` |
+| `GET/PATCH/DELETE /tickets/saved-replies/{id}/` | دامنهٔ پاسخ شخصی و مشترک | دریافت، ویرایش یا حذف طبق مجوز |
 
 `scope` پیش‌فرض برای دانشجو `mine`، برای پشتیبان `queue` و برای مدیر `all` است. `mine` تیکت‌های ثبت‌شدهٔ کاربر برای خودش، `queue` تیکت‌های دیگران در محدودهٔ تخصیص پشتیبان و `all` فقط برای مدیر است. قبل از فیلتر یا صفحه‌بندی، queryset به دامنهٔ مجاز محدود می‌شود.
 
@@ -88,15 +92,15 @@
 | `TicketMessage` | `id, author, author_kind, body, attachments, created_at` |
 | `Attachment` | `id, original_name, content_type, size_bytes, download_url`؛ URL نسبی و تحت کنترل API |
 | `TicketEvent` | `id, kind, actor, data, created_at`؛ عامل می‌تواند null باشد. دادهٔ تغییر وضعیت یا اولویت شامل `from,to`، انتقال شامل `from,to,reason` با snapshot مسیر، تیم و مسئول، و تغییر تخصیص شامل شناسه و برچسب مسئول قبلی و جدید است. پیام و پیوست فقط با شناسه مرجع ثبت می‌شوند. |
-| `TicketFeedback` | `ticket_id,rating,comment,tags,submitted_at,updated_at`؛ انتساب داخلی مبنای API تحلیلی است |
+| `TicketFeedback` | `cycle,rating,comment,tags,active,created_at,updated_at`؛ انتساب داخلی کنار رکورد حفظ می‌شود |
 
 `route` شامل `system,section,subsection` و هر جزء از نوع `{id,name}` است. `assigned_team` از نوع `{id,name}` و `assignee` از نوع `PersonSummary` یا null است. enum اولویت `LOW`، `NORMAL`، `HIGH` و `URGENT` است. مقادیر `author_kind` پیام در [طرح دیتابیس](database-design.md) آمده‌اند. رخدادهای ایجاد و بستن snapshot مسیر، تیم و مسئول همان لحظه را نگه می‌دارند تا گزارش پس از تغییر مسیریابی نیز قابل محاسبه بماند.
 
-گذارهای پشتیبان مجاز یا مدیر شامل `OPEN → IN_PROGRESS, WAITING_FOR_STUDENT, RESOLVED`، `IN_PROGRESS → WAITING_FOR_STUDENT, RESOLVED`، `WAITING_FOR_STUDENT → IN_PROGRESS, RESOLVED` و `RESOLVED → IN_PROGRESS, CLOSED` هستند. ثبت‌کننده می‌تواند از هر وضعیت غیربسته به `CLOSED` برود. گفتگو در `OPEN`، `IN_PROGRESS` و `WAITING_FOR_STUDENT` باز است. پاسخ ثبت‌کننده در وضعیت انتظار، تیکت را به `IN_PROGRESS` می‌برد. تیکت بسته نهایی است و فقط یک بازخورد قابل ویرایش دارد. تکرار درخواست بستن از ثبت‌کنندهٔ مجاز پاسخی موفق با همان وضعیت می‌دهد و رخداد تکراری تولید نمی‌کند. انتقال، تخصیص و تغییر اولویت روی تیکت غیربسته انجام می‌شوند.
+گذارهای پشتیبان مجاز یا مدیر شامل `OPEN → IN_PROGRESS, WAITING_FOR_STUDENT, RESOLVED`، `IN_PROGRESS → WAITING_FOR_STUDENT, RESOLVED`، `WAITING_FOR_STUDENT → IN_PROGRESS, RESOLVED` و `RESOLVED → IN_PROGRESS, CLOSED` هستند. ثبت‌کننده از هر وضعیت غیربسته می‌تواند تیکت را ببندد. مالک دانشجو می‌تواند حداکثر دو بار تیکت بسته را به `OPEN` برگرداند. بازخورد چرخهٔ قبلی در تاریخچه می‌ماند. تکرار درخواست بستن رخداد تکراری ایجاد نمی‌کند.
 
 عنوان تیکت پس از trim باید ۱ تا ۲۰۰ کاراکتر، متن پیام ۱ تا ۱۰٬۰۰۰ و دلیل انتقال ۱ تا ۵۰۰ کاراکتر باشد. در ایجاد تیکت حذف `assignee_id` به معنای ارسال گروهی و حذف `priority` به معنای `NORMAL` است. در multipart، فیلد مسئول اختیاری در صورت انتخاب‌نشدن ارسال نمی‌شود.
 
-برچسب‌های بازخورد `FAST_RESPONSE`، `SLOW_RESPONSE`، `ACCURATE_RESPONSE`، `ISSUE_RESOLVED`، `ISSUE_UNRESOLVED` و `COURTEOUS` هستند. `rating` عدد صحیح ۱ تا ۵، `comment` رشتهٔ حداکثر ۲۰۰۰ کاراکتر و `tags` آرایه‌ای از برچسب‌های یکتا است. رشته و آرایهٔ خالی پذیرفته می‌شوند.
+برچسب‌های بازخورد `FAST_RESPONSE`، `SLOW_RESPONSE`، `ACCURATE_RESPONSE`، `INCOMPLETE_RESPONSE`، `ISSUE_RESOLVED`، `ISSUE_UNRESOLVED`، `COURTEOUS` و `MORE_FOLLOWUP` هستند. `rating` عدد صحیح ۱ تا ۵ و `comment` حداکثر ۲۰۰۰ نویسه است.
 
 ## FAQ عمومی
 
@@ -128,14 +132,15 @@
 |---|---|---|
 | `GET /notifications/` | `unread=true\|false` اختیاری و صفحه‌بندی | `200`، فهرست `{id,kind,title,body,link,created_at,read_at}` برای کاربر جاری |
 | `GET /notifications/unread-count/` | — | `200 {unread_count}` |
-| `POST /notifications/{notification_id}/read/` | بدون بدنه | `200 {id,read_at}`؛ زمان اولین خواندن حفظ می‌شود |
-| `GET /admin/analytics/overview/` | `from` و `to` اختیاری به‌صورت timestamp UTC و با هر دو مقدار؛ `system_id` و `team_id` اختیاری | `200 {period,tickets_created,tickets_closed,status_counts,feedback_count,average_rating}`؛ فقط مدیر |
-| `GET /admin/analytics/teams/` | همان فیلترها و صفحه‌بندی | `200` فهرست `{team_id,name,tickets_closed,feedback_count,average_rating}` |
-| `GET /admin/analytics/responders/` | همان فیلترها و صفحه‌بندی | `200` فهرست `{user_id,display_name,feedback_count,average_rating}`؛ فقط انتساب فردی |
+| `POST /notifications/{notification_id}/read/` | بدون بدنه | `200` اعلان و زمان اولین خواندن |
+| `POST /notifications/read-all/` | بدون بدنه | `200 {unread_count}` |
+| `GET /admin/analytics/overview/` | `date_from,date_to` از نوع تاریخ | کارت وضعیت‌ها، توزیع اولویت و ساختار، روند روزانه و آمار بازخورد |
+| `GET /admin/analytics/reviews/` | همان بازه و صفحه‌بندی | نقدهای متنی در بازه |
+| `GET /admin/audit/` | صفحه‌بندی، فقط مدیر | رخدادهای مدیریتی و شناسهٔ موجودیت |
 | `GET /health/` | — | `200 {status:"ok"}` برای readiness سالم و `503 {status:"unavailable"}` در قطع DB؛ بدون جزئیات زیرساخت |
 
-بازهٔ آماری `[from,to)` است و در صورت حذف هر دو، ۳۰ روز منتهی به درخواست را پوشش می‌دهد. شمار ایجاد با `created_at` و وضعیت‌ها از وضعیت جاری تیکت‌های همان cohort گرفته می‌شوند. شمار بسته‌شده از snapshot رخداد بستن و `closed_at` استفاده می‌کند. بازخورد بر اساس زمان اولین ثبت و انتساب محفوظ گزارش می‌شود. فیلتر سازمانی در گزارش ایجاد و cohort از snapshot ایجاد، در گزارش بستن و بازخورد از snapshot بستن استفاده می‌کند. `average_rating` برای مجموعهٔ خالی null است. `link` اعلان مسیر نسبی داخلی، مانند `/app/tickets/{id}` یا null است.
+بازهٔ تاریخ ابتدا و انتها را شامل می‌شود. پیش‌فرض ۳۰ روز و سقف ۳۶۶ روز است. حجم تیکت بر اساس زمان ایجاد و نمای جاری وضعیت و تخصیص محاسبه می‌شود. بازخورد با تاریخ ثبت و انتساب محفوظ چرخه گزارش می‌شود. تیکت فردی در میانگین فرد و تیکت گروهی در میانگین تیم می‌آید. فقط اعلان‌های دریافت‌کننده‌ای که هنوز مجوز مشاهدهٔ تیکت دارد نمایش داده می‌شوند.
 
 ## اعتبارسنجی پیوست
 
-سقف پیشنهادی فاز اجرا، ۵ فایل در هر پیام یا پاسخ، ۱۰ MiB برای هر فایل و ۵۰ MiB مجموع فایل‌ها در هر درخواست است. برنامه فهرست PDF، PNG و JPEG را می‌پذیرد. سرور نام و پسوند، سقف تعداد و حجم، نوع اعلامی و نوع واقعی از طریق اعتبارسنجی ساختار PDF یا decode تصویر را بررسی می‌کند. محدودیت بدنه در لایهٔ پراکسی کمی بیش از سقف فایل‌ها تنظیم می‌شود تا سربار multipart جا شود. کلاینت کنترل اولیهٔ تعداد، پسوند و حجم و در صورت دسترس MIME را انجام می‌دهد؛ تصمیم نهایی با سرور است. فایل با نام تصادفی خارج از webroot ذخیره می‌شود و فقط از endpoint مجاز تحویل داده می‌شود. [راهنمای OWASP برای بارگذاری فایل](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
+سقف‌های تیکت از `GET /tickets/upload-options/` و سقف‌های FAQ از `GET /faq/upload-options/` خوانده می‌شوند. پاسخ عمومی تیکت و یادداشت داخلی از یک endpoint استفاده می‌کنند. پرچم اختیاری `is_internal` فقط برای پشتیبان مجاز یا مدیر قابل فعال‌کردن است. [مدیریت تیکت](ticketing.md) · [فایل‌های FAQ](knowledge-base.md) · [کنترل‌های امنیتی](security.md)
