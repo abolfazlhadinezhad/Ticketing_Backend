@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "drf_spectacular_sidecar",
     "apps.accounts",
     "apps.faq",
+    "apps.directory",
 ]
 AUTH_USER_MODEL = "accounts.User"
 
