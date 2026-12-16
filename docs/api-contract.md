@@ -30,13 +30,21 @@
 | روش و مسیر | ورودی | خروجی و شرایط |
 |---|---|---|
 | `GET /auth/csrf/` | — | `200 {csrf_token}` و cookie مربوط به CSRF |
-| `POST /auth/login/` | `{login_type, identifier, password}`؛ نوع `STUDENT`، `PROFESSOR`، `SUPPORTER` یا `ADMIN` | `200 {access, expires_in, user, csrf_token}` و cookie refresh؛ CSRF پس از ورود چرخانده می‌شود |
+| `POST /auth/login/` | یکی از سه قالب ورود زیر، بر اساس `login_type` | `200 {access, expires_in, user, csrf_token}` و cookie refresh؛ CSRF پس از ورود چرخانده می‌شود |
 | `POST /auth/refresh/` | cookie refresh، هدر CSRF و بدنهٔ خالی | `200 {access, expires_in, user}` و cookie refresh جدید؛ refresh قدیمیِ ردشده cookie جاری را بازنویسی نمی‌کند |
 | `POST /auth/logout/` | cookie در صورت وجود و هدر CSRF | `204`، ابطال refresh موجود و پاک‌کردن cookie؛ access صادرشده تا انقضا معتبر است مگر نسخهٔ احراز هویت یا وضعیت حساب عوض شده باشد |
 | `GET /auth/me/` | Bearer | `200` با `UserSelf` |
 | `POST /auth/password/change/` | Bearer، CSRF و `{current_password,new_password}` | `204`، افزایش `auth_version` برای ابطال توکن‌های قبلی، پاک‌کردن cookie و ورود دوباره |
 
-`UserSelf` شامل `id, display_name, role, capabilities` است. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` و `can_view_admin_dashboard` هستند و جای مجوز شیء را نمی‌گیرند. مجوز پشتیبانی استاد پس از اضافه‌شدن عضویت تیمی در فاز کاتالوگ فعال می‌شود. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
+| `login_type` | بدنهٔ درخواست | شرط ورود |
+|---|---|---|
+| `STUDENT` | `{login_type, student_id, password}` | شمارهٔ رشته‌ای ۱۰ رقمی در فهرست مجاز دانشجویان |
+| `SUPPORTER` | `{login_type, supporter_code, password}` | شناسهٔ رشته‌ای ثبت‌شده در پروفایل پشتیبان |
+| `ADMIN` | `{login_type, username, password}` | نام کاربری مستقل حساب مدیر |
+
+رمز اولیهٔ دانشجو و پشتیبان در import از کد ملی ساخته و هش می‌شود. رمز مدیر هنگام ایجاد حساب تعیین می‌شود. ارسال فیلد شناسهٔ نقش دیگر یا فرستادن قالب عمومی قبلی با `400 validation_error` رد می‌شود.
+
+`UserSelf` شامل `id, display_name, role, capabilities` است. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` و `can_view_admin_dashboard` هستند و جای مجوز شیء را نمی‌گیرند. عملیات پشتیبان روی تیم و بخش در فاز کاتالوگ به تخصیص و مجوز همان محدوده وابسته است. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
 
 ## کاتالوگ مسیریابی
 
@@ -47,7 +55,7 @@
 | `GET /catalog/subsections/?section_id=…` | فهرست صفحه‌دار `{id,name,slug,section_id,is_routable}` | همان |
 | `GET /catalog/assignees/?subsection_id=…` | فهرست صفحه‌دار `{id,display_name}` از اعضای فعال تیم مؤثر؛ مجموعهٔ خالی برای مقصد بدون تیم | همان |
 
-کاتالوگ فقط مسیرهای فعال را با ترتیب نام و شناسه برمی‌گرداند. سرور در ایجاد، انتقال و تخصیص دوباره رابطهٔ والدها و عضویت فرد را بررسی می‌کند. فهرست افراد هیچ شمارهٔ دانشجویی، کد استادی یا اطلاعات ورود ندارد.
+کاتالوگ فقط مسیرهای فعال را با ترتیب نام و شناسه برمی‌گرداند. سرور در ایجاد، انتقال و تخصیص دوباره رابطهٔ والدها و عضویت فرد را بررسی می‌کند. فهرست افراد اطلاعات ورود، از جمله شمارهٔ دانشجویی و شناسهٔ پشتیبان، را برنمی‌گرداند.
 
 ## عملیات تیکت
 
@@ -67,7 +75,7 @@
 | `GET /tickets/{ticket_id}/feedback/` | دانشجوی ثبت‌کننده یا مدیر | `200 TicketFeedback` یا `404` برای رکورد غایب |
 | `PUT /tickets/{ticket_id}/feedback/` | `{rating,comment,tags}`؛ دانشجوی مالک، پس از بسته‌شدن | `201` برای ثبت اول یا `200` برای ویرایش، با `TicketFeedback` |
 
-`scope` پیش‌فرض برای دانشجو و استاد `mine`، برای پشتیبان `queue` و برای مدیر `all` است. `mine` تیکت‌های ثبت‌شدهٔ شخص، `queue` تیکت‌های قابل پشتیبانی شخص به‌جز تیکت‌های خودش و `all` فقط برای مدیر است. استاد دارای مجوز، `queue` را صریحاً درخواست می‌کند. قبل از فیلتر یا صفحه‌بندی، queryset به دامنهٔ مجاز محدود می‌شود.
+`scope` پیش‌فرض برای دانشجو `mine`، برای پشتیبان `queue` و برای مدیر `all` است. `mine` تیکت‌های ثبت‌شدهٔ کاربر برای خودش، `queue` تیکت‌های دیگران در محدودهٔ تخصیص پشتیبان و `all` فقط برای مدیر است. قبل از فیلتر یا صفحه‌بندی، queryset به دامنهٔ مجاز محدود می‌شود.
 
 | نوع | فیلدهای پاسخ |
 |---|---|
