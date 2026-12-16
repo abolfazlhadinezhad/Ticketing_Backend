@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from .models import FAQCategory, FAQPost, PostState
+from .models import FAQAnswer, FAQCategory, FAQPost, PostState
 
 
 @admin.register(FAQCategory)
@@ -29,3 +29,28 @@ class FAQPostAdmin(admin.ModelAdmin):
     @admin.action(description="Unpublish selected questions", permissions=["change"])
     def unpublish(self, request, queryset):
         queryset.update(state=PostState.HIDDEN, updated_at=timezone.now())
+
+
+@admin.register(FAQAnswer)
+class FAQAnswerAdmin(admin.ModelAdmin):
+    list_display = ("post", "author_display_name", "author_kind", "moderation_status", "created_at")
+    list_filter = ("moderation_status", "author_kind")
+    list_select_related = ("post",)
+    search_fields = ("post__question", "author_display_name", "body")
+    readonly_fields = ("post", "author", "author_display_name", "author_kind", "is_official", "created_at", "updated_at")
+    actions = ("approve", "reject", "hide")
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description="Approve selected answers", permissions=["change"])
+    def approve(self, request, queryset):
+        queryset.update(moderation_status=FAQAnswer.Status.APPROVED, updated_at=timezone.now())
+
+    @admin.action(description="Reject selected answers", permissions=["change"])
+    def reject(self, request, queryset):
+        queryset.update(moderation_status=FAQAnswer.Status.REJECTED, updated_at=timezone.now())
+
+    @admin.action(description="Hide selected answers", permissions=["change"])
+    def hide(self, request, queryset):
+        queryset.update(moderation_status=FAQAnswer.Status.HIDDEN, updated_at=timezone.now())

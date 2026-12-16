@@ -1,6 +1,6 @@
 from urllib.parse import urlsplit, urlunsplit
 
-from django.db.models import Q
+from django.db.models import Count, Exists, OuterRef, Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, serializers
 from rest_framework.exceptions import NotFound, ValidationError
@@ -9,7 +9,7 @@ from rest_framework.permissions import AllowAny
 
 from config.api_errors import RequestError
 
-from .models import FAQCategory, FAQPost
+from .models import FAQAnswer, FAQCategory, FAQPost
 from .serializers import FAQCategorySerializer, FAQPostDetailSerializer, FAQPostSerializer
 
 
@@ -55,6 +55,14 @@ class FAQFilterSerializer(serializers.Serializer):
     featured = serializers.BooleanField(required=False)
 
 
+def public_posts():
+    approved = FAQAnswer.objects.filter(post=OuterRef("pk"), moderation_status=FAQAnswer.Status.APPROVED)
+    return FAQPost.objects.published().select_related("category").annotate(
+        answer_count=Count("answers", filter=Q(answers__moderation_status=FAQAnswer.Status.APPROVED)),
+        has_official_answer=Exists(approved.filter(is_official=True)),
+    ).order_by("-published_at", "id")
+
+
 class FAQPostList(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = FAQPostSerializer
@@ -69,7 +77,7 @@ class FAQPostList(generics.ListAPIView):
         filters = FAQFilterSerializer(data=self.request.query_params.dict())
         filters.is_valid(raise_exception=True)
         filters = filters.validated_data
-        queryset = FAQPost.objects.published().select_related("category")
+        queryset = public_posts()
         if query := filters.get("q"):
             queryset = queryset.filter(Q(question__icontains=query) | Q(body__icontains=query))
         if category := filters.get("category"):
@@ -87,7 +95,7 @@ class FAQPostDetail(generics.RetrieveAPIView):
     lookup_field = "slug"
 
     def get_queryset(self):
-        return FAQPost.objects.published().select_related("category")
+        return public_posts()
 
 
 class FAQCategoryList(generics.ListAPIView):

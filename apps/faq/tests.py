@@ -1,8 +1,14 @@
-from django.core.management import call_command
-from django.urls import reverse
-from rest_framework.test import APITestCase
+from secrets import token_urlsafe
 
-from .models import FAQCategory, FAQPost, PostState
+from django.core.management import call_command
+from django.test import override_settings
+from django.urls import reverse
+from rest_framework.test import APIClient, APITestCase
+
+from apps.accounts.models import Role, User
+from apps.accounts.tests.test_admin_entry import enter_admin
+
+from .models import FAQAnswer, FAQCategory, FAQPost, PostState
 
 
 class FAQCatalogTests(APITestCase):
@@ -36,3 +42,65 @@ class FAQCatalogTests(APITestCase):
         post.state = PostState.HIDDEN
         post.save(update_fields=["state"])
         self.assertEqual(self.client.get(reverse("faq-post", args=[post.slug])).status_code, 404)
+
+
+class FAQAnswerTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        category = FAQCategory.objects.create(slug="it", name="IT")
+        cls.post = FAQPost.objects.create(
+            category=category, slug="question", question="Question", excerpt="Summary",
+            body="Description", state=PostState.PUBLISHED,
+        )
+        cls.student = User.objects.create_user("0000000001", "Student", role=Role.STUDENT)
+        cls.other = User.objects.create_user("0000000002", "Other student", role=Role.STUDENT)
+        cls.supporter = User.objects.create_user("SUPPORT", "Supporter", role=Role.SUPPORTER)
+        cls.admin = User.objects.create_superuser("faq-admin", "FAQ Admin", "test-moderation-password")
+        cls.answers_url = reverse("faq-answers", args=[cls.post.slug])
+        cls.own_url = reverse("faq-my-answers", args=[cls.post.slug])
+
+    def answer(self, user, body="My answer"):
+        self.client.force_authenticate(user)
+        return self.client.post(self.answers_url, {"body": body}, format="json")
+
+    def test_student_submission_is_private_and_role_cannot_be_forged(self):
+        self.assertEqual(self.answer(None).status_code, 401)
+        self.assertEqual(self.answer(self.admin).status_code, 403)
+        self.client.force_authenticate(self.student)
+        forgery = self.client.post(self.answers_url, {"body": "Hello", "author_kind": "SUPPORTER"}, format="json")
+        self.assertEqual(forgery.status_code, 400)
+        result = self.answer(self.student)
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.data["moderation_status"], "PENDING")
+        self.assertFalse(result.data["is_official"])
+        detail = reverse("faq-answer", args=[result.data["id"]])
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertEqual(self.client.get(self.own_url).data["count"], 1)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(self.own_url).data["count"], 0)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(self.answers_url).data["count"], 0)
+        self.assertEqual(self.client.get(self.own_url).status_code, 401)
+        self.assertEqual(self.client.get(reverse("faq-post", args=[self.post.slug])).data["answer_count"], 0)
+
+    def test_django_admin_moderates_and_official_answers_appear_first(self):
+        native_url = reverse("admin:faq_faqanswer_changelist")
+        student = self.answer(self.student).data
+        official = self.answer(self.supporter).data
+        self.assertTrue(official["is_official"])
+        self.assertEqual(official["author_display_name"], self.supporter.display_name)
+        self.assertEqual(official["moderation_status"], "APPROVED")
+        self.assertEqual(self.client.get(native_url).status_code, 404)
+
+        entry = "/" + token_urlsafe(32)
+        native = APIClient()
+        with override_settings(ADMIN_ENTRY_PATH=entry):
+            self.assertEqual(enter_admin(native, entry, "faq-admin", "test-moderation-password").status_code, 303)
+            self.assertEqual(native.get(native_url).status_code, 200)
+            for action, expected in (("approve", "APPROVED"), ("reject", "REJECTED"), ("hide", "HIDDEN")):
+                response = native.post(native_url, {"action": action, "_selected_action": student["id"]}, format="multipart")
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(FAQAnswer.objects.get(pk=student["id"]).moderation_status, expected)
+                public = APIClient().get(self.answers_url).data["results"]
+                expected_ids = [official["id"], student["id"]] if action == "approve" else [official["id"]]
+                self.assertEqual([answer["id"] for answer in public], expected_ids)

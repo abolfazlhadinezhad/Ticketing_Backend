@@ -1,7 +1,10 @@
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
+
+from apps.accounts.models import Role
 
 
 class FAQCategory(models.Model):
@@ -57,3 +60,47 @@ class FAQPost(models.Model):
 
     def __str__(self):
         return self.question
+
+
+class FAQAnswerQuerySet(models.QuerySet):
+    def visible(self):
+        return self.filter(
+            moderation_status=FAQAnswer.Status.APPROVED, post__in=FAQPost.objects.published(),
+        )
+
+
+class FAQAnswer(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+        HIDDEN = "HIDDEN", "Hidden"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    post = models.ForeignKey(FAQPost, on_delete=models.CASCADE, related_name="answers")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, editable=False)
+    author_display_name = models.CharField(max_length=150, editable=False)
+    author_kind = models.CharField(
+        max_length=12, choices=[(Role.STUDENT, "Student"), (Role.SUPPORTER, "Supporter")], editable=False,
+    )
+    is_official = models.BooleanField(default=False, editable=False)
+    body = models.TextField()
+    moderation_status = models.CharField(max_length=8, choices=Status, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = FAQAnswerQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-is_official", "-created_at", "id"]
+        indexes = [models.Index(fields=["post", "moderation_status", "-created_at"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(author_kind=Role.SUPPORTER, is_official=True)
+                | models.Q(author_kind=Role.STUDENT, is_official=False),
+                name="faq_answer_official_supporters_only",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.author_display_name} · {self.post}"
