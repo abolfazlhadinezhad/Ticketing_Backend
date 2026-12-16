@@ -106,6 +106,8 @@ class SupporterProfile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="supporter_profile")
     supporter_code = models.CharField(max_length=64, unique=True, validators=[RegexValidator(SUPPORTER_CODE)])
+    contact_email = models.EmailField(blank=True)
+    contact_phone = models.CharField(max_length=32, blank=True)
 
     class Meta:
         constraints = [
