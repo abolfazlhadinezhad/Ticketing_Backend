@@ -92,17 +92,17 @@ def valid_pdf(upload):
     return True
 
 
-def valid_media(upload, suffix):
+def valid_media(upload, suffix, *, spec=None):
     header = upload.read(128)
     upload.seek(0)
     if suffix == ".wav" and not (header.startswith(b"RIFF") and header[8:12] == b"WAVE"):
         return False
-    if suffix == ".mp4" and header[4:8] != b"ftyp":
+    if suffix in {".mp4", ".m4a"} and header[4:8] != b"ftyp":
         return False
     if suffix == ".webm" and not (header.startswith(b"\x1a\x45\xdf\xa3") and b"webm" in header):
         return False
 
-    _, demuxer, stream_type = MEDIA_TYPES[suffix]
+    _, demuxer, stream_type = spec or MEDIA_TYPES[suffix]
     stream = "a" if stream_type == "audio" else "v"
     with TemporaryDirectory(prefix="ticketing-faq-") as directory:
         path = Path(directory) / "upload"
@@ -118,11 +118,12 @@ def valid_media(upload, suffix):
     return not result.stderr and bool(re.search(rb"^out_time_us=[1-9]\d*$", result.stdout, re.MULTILINE))
 
 
-def validate_file(upload, *, image_only=False):
+def validate_file(upload, *, image_only=False, max_bytes=None):
     suffix = extension(upload.name)
     if suffix not in (IMAGE_TYPES if image_only else MIME_TYPES):
         raise ValidationError("This file extension is not allowed.", code="invalid_extension")
-    if not 0 < upload.size <= settings.FAQ_MAX_ATTACHMENT_BYTES:
+    limit = settings.FAQ_MAX_ATTACHMENT_BYTES if max_bytes is None else max_bytes
+    if not 0 < upload.size <= limit:
         raise ValidationError("This file exceeds the allowed size or is empty.", code="invalid_size")
     try:
         if suffix in IMAGE_TYPES:

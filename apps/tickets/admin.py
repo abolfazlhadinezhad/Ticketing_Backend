@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Ticket, TicketEvent, TicketMessage
+from .models import Ticket, TicketAttachment, TicketEvent, TicketMessage
 
 
 class AuditAdmin(admin.ModelAdmin):
@@ -33,3 +33,9 @@ class EventAdmin(AuditAdmin):
     list_display = ("ticket", "kind", "actor", "created_at")
     list_filter = ("kind",)
     list_select_related = ("ticket", "actor")
+
+
+@admin.register(TicketAttachment)
+class AttachmentAdmin(AuditAdmin):
+    fields = ("message", "original_name", "content_type", "size_bytes", "created_at")
+    list_display = ("original_name", "content_type", "size_bytes", "created_at")

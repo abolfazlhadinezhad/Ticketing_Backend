@@ -1,4 +1,11 @@
+from io import BytesIO
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
+from PIL import Image
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import Role, User
@@ -62,6 +69,9 @@ class TicketTests(APITestCase):
             self.assertEqual(self.client.get(reverse("ticket-detail", args=[ticket["id"]])).status_code, 200)
             result = self.client.get(self.list_url, {"priority": "URGENT", "q": ticket["ticket_number"]})
             self.assertEqual(result.data["count"], 1)
+            self.assertEqual(
+                self.client.get(reverse("ticket-filter-options")).data["team_id"][0]["id"], self.team.id,
+            )
         result = self.client.get(self.list_url, {"page_size": 1, "ordering": "-priority"})
         self.assertEqual(result.data["results"][0]["id"], ticket["id"])
         self.assertIsNotNone(result.data["next"])
@@ -120,3 +130,51 @@ class TicketTests(APITestCase):
         history = self.client.get(reverse("ticket-history", args=[ticket["id"]])).data["results"]
         transferred = next(event for event in history if event["kind"] == "TRANSFERRED")
         self.assertEqual(transferred["data"]["from"]["team"]["id"], str(self.team.id))
+
+    def test_attachment_validation_and_private_download_permissions(self):
+        image = BytesIO()
+        Image.new("RGB", (4, 4), "green").save(image, "PNG")
+        zip_data = BytesIO()
+        with ZipFile(zip_data, "w") as archive:
+            archive.writestr("../outside.txt", "unsafe path")
+        docx = BytesIO()
+        with ZipFile(docx, "w") as archive:
+            archive.writestr("[Content_Types].xml", (
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Override PartName="/word/document.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                '</Types>'
+            ))
+            archive.writestr("word/document.xml", "<document/>")
+        self.as_user(self.owner)
+        default = {"system_id": self.system.id, "section_id": self.section.id, "assignee_id": self.supporter.id,
+                   "subject": "Access request", "body": "Original message"}
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            for name, content in [("unsafe.zip", zip_data.getvalue()), ("wrong.png", b"plain text")]:
+                result = self.client.post(self.list_url, {
+                    **default, "attachments": [SimpleUploadedFile(name, content)],
+                }, format="multipart")
+                self.assertEqual(result.status_code, 400, result.data)
+            self.assertEqual(self.client.get(self.list_url).data["count"], 0)
+            result = self.client.post(self.list_url, {
+                **default, "attachments": [SimpleUploadedFile("proof.png", image.getvalue())],
+            }, format="multipart")
+            self.assertEqual(result.status_code, 201, result.data)
+            ticket_id = result.data["id"]
+            messages = reverse("ticket-messages", args=[ticket_id])
+            link = self.client.get(messages).data["results"][0]["attachments"][0]["download_url"]
+            self.as_user(self.colleague)
+            self.assertEqual(self.client.get(link).status_code, 404)
+            self.as_user(self.stranger)
+            self.assertEqual(self.client.get(link).status_code, 404)
+            self.as_user(None)
+            self.assertEqual(self.client.get(link).status_code, 401)
+            self.as_user(self.supporter)
+            download = self.client.get(link)
+            self.assertEqual(download["Content-Type"], "image/png")
+            self.assertEqual(b"".join(download.streaming_content), image.getvalue())
+            reply = self.client.post(messages, {
+                "body": "Reply", "attachments": [SimpleUploadedFile("guide.docx", docx.getvalue())],
+            }, format="multipart")
+            self.assertEqual(reply.status_code, 201, reply.data)
+            self.assertEqual(reply.data["attachments"][0]["original_name"], "guide.docx")

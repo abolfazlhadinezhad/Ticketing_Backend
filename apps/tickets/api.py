@@ -1,17 +1,24 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Case, IntegerField, Q, Value, When
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from django.urls import reverse
+from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from apps.accounts.models import Role
 from apps.directory.api import LabelSerializer, PersonSerializer, RouteInput
+from apps.directory.routing import active_memberships
+from apps.faq.downloads import private_file
+from config.api_errors import ErrorSerializer
 from config.pagination import StandardPagination
 
 from . import workflow
-from .models import Priority, Status, Ticket, TicketEvent, TicketMessage
+from .files import FILE_LIMITS, FILE_TYPES, MAX_FILES, save_attachments, ticket_transaction, validate_attachments
+from .models import Priority, Status, Ticket, TicketAttachment, TicketEvent, TicketMessage
 
 
 class RouteSerializer(serializers.Serializer):
@@ -52,12 +59,24 @@ class TicketDetail(TicketSummary):
         return ticket.created_by_id == self.context["request"].user.pk
 
 
+class AttachmentOutput(serializers.ModelSerializer):
+    download_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TicketAttachment
+        fields = ("id", "original_name", "content_type", "size_bytes", "download_url")
+
+    def get_download_url(self, item) -> str:
+        return reverse("ticket-download", args=[item.message.ticket_id, item.pk])
+
+
 class MessageOutput(serializers.ModelSerializer):
     author = PersonSerializer()
+    attachments = AttachmentOutput(many=True)
 
     class Meta:
         model = TicketMessage
-        fields = ("id", "author", "author_kind", "body", "created_at")
+        fields = ("id", "author", "author_kind", "body", "attachments", "created_at")
 
 
 class EventOutput(serializers.ModelSerializer):
@@ -70,6 +89,10 @@ class EventOutput(serializers.ModelSerializer):
 
 class MessageInput(serializers.Serializer):
     body = serializers.CharField(max_length=10000)
+    attachments = serializers.ListField(child=serializers.FileField(), required=False)
+
+    def validate_attachments(self, uploads):
+        return validate_attachments(uploads)
 
 
 class TicketInput(RouteInput, MessageInput):
@@ -81,6 +104,7 @@ class TicketInput(RouteInput, MessageInput):
 class TicketFilter(serializers.Serializer):
     scope = serializers.ChoiceField(choices=["mine", "queue", "team", "individual", "all"], required=False)
     status = serializers.ChoiceField(choices=Status.choices, required=False)
+    closed = serializers.BooleanField(required=False)
     priority = serializers.ChoiceField(choices=Priority.choices, required=False)
     system_id = serializers.UUIDField(required=False)
     section_id = serializers.UUIDField(required=False)
@@ -124,9 +148,30 @@ def ticket_scope(user):
     )
 
 
+def multipart_schema(serialized_input):
+    # Keep JSON and multipart on the same contract. Multipart file fields repeat by name.
+    multipart = {
+        "type": "object",
+        "properties": {
+            "body": {"type": "string", "maxLength": 10000},
+            "attachments": {"type": "array", "items": {"type": "string", "format": "binary"}},
+        },
+        "required": ["body"],
+    }
+    if serialized_input is TicketInput:
+        for field in ("system_id", "section_id", "subsection_id", "assignee_id"):
+            multipart["properties"][field] = {"type": "string", "format": "uuid"}
+        multipart["properties"].update(
+            subject={"type": "string", "maxLength": 200}, priority={"type": "string", "enum": Priority.values},
+        )
+        multipart["required"].extend(["system_id", "section_id", "subject"])
+    return {"application/json": serialized_input, "multipart/form-data": multipart}
+
+
 class TicketList(generics.ListCreateAPIView):
     serializer_class = TicketSummary
     pagination_class = StandardPagination
+    parser_classes = [JSONParser, MultiPartParser]
 
     @extend_schema(parameters=[TicketFilter])
     def get(self, request, *args, **kwargs):
@@ -154,6 +199,9 @@ class TicketList(generics.ListCreateAPIView):
             elif scope == "individual":
                 queryset = queryset.filter(assignee=user)
         ordering = filters.pop("ordering")
+        closed = filters.pop("closed", None)
+        if closed is not None:
+            queryset = queryset.filter(status=Status.CLOSED) if closed else queryset.exclude(status=Status.CLOSED)
         if query := filters.pop("q", ""):
             queryset = queryset.filter(Q(subject__icontains=query) | Q(ticket_number__icontains=query))
         mappings = {
@@ -169,13 +217,16 @@ class TicketList(generics.ListCreateAPIView):
             return queryset.order_by(ordering.replace("priority", "priority_rank"), "-updated_at", "id")
         return queryset.order_by(ordering, "id")
 
-    @extend_schema(request=TicketInput, responses={201: TicketDetail})
-    @transaction.atomic
+    @extend_schema(request=multipart_schema(TicketInput), responses={201: TicketDetail})
     def post(self, request, *args, **kwargs):
+        if request.user.role not in {Role.STUDENT, Role.SUPPORTER}:
+            raise PermissionDenied()
         data = TicketInput(data=request.data)
         data.is_valid(raise_exception=True)
-        ticket = workflow.initial_ticket(request.user, data.validated_data)
-        workflow.add_message(ticket, request.user, data.validated_data["body"], initial=True)
+        with ticket_transaction() as stored:
+            ticket = workflow.initial_ticket(request.user, data.validated_data)
+            message = workflow.add_message(ticket, request.user, data.validated_data["body"], initial=True)
+            save_attachments(message, data.validated_data.get("attachments", []), stored)
         return Response(TicketDetail(ticket, context=self.get_serializer_context()).data, status=status.HTTP_201_CREATED)
 
 
@@ -198,17 +249,20 @@ class Details(TicketObject, generics.RetrieveAPIView):
 class Messages(TicketObject, generics.ListCreateAPIView):
     serializer_class = MessageOutput
     pagination_class = StandardPagination
+    parser_classes = [JSONParser, MultiPartParser]
 
     def get_queryset(self):
-        return self.ticket().messages.select_related("author")
+        return self.ticket().messages.select_related("author").prefetch_related("attachments")
 
-    @extend_schema(request=MessageInput, responses={201: MessageOutput})
-    @transaction.atomic
+    @extend_schema(request=multipart_schema(MessageInput), responses={201: MessageOutput})
     def post(self, request, *args, **kwargs):
-        ticket = self.ticket(lock=True)
+        workflow.require_action(self.ticket(), request.user, "REPLY")
         data = MessageInput(data=request.data)
         data.is_valid(raise_exception=True)
-        message = workflow.add_message(ticket, request.user, data.validated_data["body"])
+        with ticket_transaction() as stored:
+            ticket = self.ticket(lock=True)
+            message = workflow.add_message(ticket, request.user, data.validated_data["body"])
+            save_attachments(message, data.validated_data.get("attachments", []), stored)
         return Response(self.get_serializer(message).data, status=status.HTTP_201_CREATED)
 
 
@@ -218,6 +272,97 @@ class History(TicketObject, generics.ListAPIView):
 
     def get_queryset(self):
         return self.ticket().events.select_related("actor")
+
+
+class UploadOptionsSerializer(serializers.Serializer):
+    max_files = serializers.IntegerField()
+    limits = serializers.DictField(child=serializers.IntegerField())
+
+
+class UploadOptions(generics.GenericAPIView):
+    serializer_class = UploadOptionsSerializer
+
+    def get(self, request):
+        return Response({"max_files": MAX_FILES, "limits": FILE_LIMITS})
+
+
+class TicketOverviewSerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    open = serializers.IntegerField()
+    closed = serializers.IntegerField()
+    urgent = serializers.IntegerField()
+    new = serializers.IntegerField()
+    waiting = serializers.IntegerField()
+
+
+class Overview(generics.GenericAPIView):
+    serializer_class = TicketOverviewSerializer
+
+    def get(self, request):
+        queryset = Ticket.objects.visible_to(request.user)
+        if request.user.role == Role.SUPPORTER:
+            queryset = queryset.exclude(created_by=request.user)
+        return Response(queryset.aggregate(
+            total=Count("pk"),
+            open=Count("pk", filter=~Q(status=Status.CLOSED)),
+            closed=Count("pk", filter=Q(status=Status.CLOSED)),
+            urgent=Count("pk", filter=Q(priority=Priority.URGENT) & ~Q(status=Status.CLOSED)),
+            new=Count("pk", filter=Q(status=Status.OPEN)),
+            waiting=Count("pk", filter=Q(status=Status.WAITING_FOR_STUDENT)),
+        ))
+
+
+class FilterOptionsSerializer(serializers.Serializer):
+    system_id = LabelSerializer(many=True)
+    section_id = LabelSerializer(many=True)
+    subsection_id = LabelSerializer(many=True)
+    team_id = LabelSerializer(many=True)
+    assignee_id = LabelSerializer(many=True)
+
+
+class FilterOptions(generics.GenericAPIView):
+    serializer_class = FilterOptionsSerializer
+
+    def get(self, request):
+        queryset = Ticket.objects.visible_to(request.user)
+        lookups = {
+            "system_id": ("section__system_id", "section__system__name"),
+            "section_id": ("section_id", "section__name"),
+            "subsection_id": ("subsection_id", "subsection__name"),
+            "team_id": ("assigned_team_id", "assigned_team__name"),
+            "assignee_id": ("assignee_id", "assignee__display_name"),
+        }
+        return Response({
+            key: [{"id": item, "name": label} for item, label in queryset.exclude(**{pk + "__isnull": True})
+                  .order_by(name, pk).values_list(pk, name).distinct()]
+            for key, (pk, name) in lookups.items()
+        })
+
+
+class AvailableAssignees(TicketObject, generics.ListAPIView):
+    serializer_class = PersonSerializer
+    pagination_class = StandardPagination
+
+    def get_queryset(self):
+        ticket = self.ticket()
+        workflow.require_action(ticket, self.request.user, "ASSIGN")
+        return get_user_model().objects.filter(
+            pk__in=active_memberships().filter(team_id=ticket.assigned_team_id).values("supporter_id"),
+        ).order_by("display_name", "id")
+
+
+class Download(TicketObject, generics.GenericAPIView):
+    serializer_class = AttachmentOutput
+
+    @extend_schema(responses={
+        **{(200, value): OpenApiTypes.BINARY for value in sorted(set(FILE_TYPES.values()))},
+        404: ErrorSerializer,
+    })
+    def get(self, request, *args, **kwargs):
+        item = get_object_or_404(
+            TicketAttachment, pk=self.kwargs["attachment"], message__ticket=self.ticket(),
+        )
+        return private_file(item.file, item.original_name, item.content_type, attachment=True)
 
 
 class TicketAction(TicketObject, generics.GenericAPIView):
