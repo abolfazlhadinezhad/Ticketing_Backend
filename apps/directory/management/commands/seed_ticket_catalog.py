@@ -22,6 +22,7 @@ class Command(BaseCommand):
             raise CommandError("Run seed_demo_accounts before the example catalog.")
         routes = (
             ("sample-systems", "سامانه فناوری اطلاعات", "accounts", "حساب کاربری", None, "پشتیبانی فناوری اطلاعات", "DEMO-IT"),
+            ("sample-systems", "سامانه فناوری اطلاعات", "network", "شبکهٔ دانشگاه", "اتصال به شبکه", "پشتیبانی فناوری اطلاعات", "DEMO-IT"),
             ("sample-education", "سامانه گلستان", "registration", "انتخاب واحد", "پیش‌نیاز دروس",
              "پشتیبانی آموزش", "DEMO-EDU"),
         )
