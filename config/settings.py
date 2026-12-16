@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.faq",
     "apps.directory",
+    "apps.tickets",
+    "apps.notifications",
 ]
 AUTH_USER_MODEL = "accounts.User"
 
@@ -151,6 +153,8 @@ SPECTACULAR_SETTINGS = {
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
     "ENUM_NAME_OVERRIDES": {
         "AccountRole": "apps.accounts.models.Role",
+        "TicketPriority": "apps.tickets.models.Priority",
+        "TicketStatus": "apps.tickets.models.Status",
         "StudentLoginType": [("STUDENT", "Student")],
         "SupporterLoginType": [("SUPPORTER", "Supporter")],
     },

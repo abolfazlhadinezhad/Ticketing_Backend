@@ -1,0 +1,117 @@
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import models
+
+from apps.accounts.models import Role
+from apps.directory.routing import active_memberships
+
+
+def ticket_number():
+    return "TK-" + uuid4().hex[:16].upper()
+
+
+class Priority(models.TextChoices):
+    LOW = "LOW", "Low"
+    NORMAL = "NORMAL", "Normal"
+    HIGH = "HIGH", "High"
+    URGENT = "URGENT", "Urgent"
+
+
+class Status(models.TextChoices):
+    OPEN = "OPEN", "Open"
+    IN_PROGRESS = "IN_PROGRESS", "In progress"
+    WAITING_FOR_STUDENT = "WAITING_FOR_STUDENT", "Waiting for student"
+    RESOLVED = "RESOLVED", "Resolved"
+    CLOSED = "CLOSED", "Closed"
+
+
+class TicketQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        if not user.is_authenticated or not user.is_active:
+            return self.none()
+        if user.role == Role.ADMIN and user.is_staff:
+            return self
+        owned = models.Q(created_by_id=user.pk)
+        if user.role == Role.SUPPORTER:
+            member = active_memberships().filter(team_id=models.OuterRef("assigned_team_id"), supporter_id=user.pk)
+            eligible = models.Q(assignee__isnull=True) | models.Q(assignee_id=user.pk)
+            return self.filter(owned | (eligible & models.Q(models.Exists(member))))
+        return self.filter(owned) if user.role == Role.STUDENT else self.none()
+
+
+class Ticket(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    ticket_number = models.CharField(max_length=19, unique=True, default=ticket_number, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="created_tickets")
+    subject = models.CharField(max_length=200)
+    section = models.ForeignKey("directory.Section", models.PROTECT)
+    subsection = models.ForeignKey("directory.Subsection", models.PROTECT, null=True, blank=True)
+    assigned_team = models.ForeignKey("directory.SupportTeam", models.PROTECT)
+    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="assigned_tickets", null=True, blank=True)
+    priority = models.CharField(max_length=6, choices=Priority, default=Priority.NORMAL)
+    status = models.CharField(max_length=19, choices=Status, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = TicketQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-updated_at", "id"]
+        indexes = [
+            models.Index(fields=["created_by", "-updated_at"]),
+            models.Index(fields=["assigned_team", "status", "-updated_at"]),
+            models.Index(fields=["assignee", "-updated_at"]),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status=Status.CLOSED, closed_at__isnull=False)
+                | (~models.Q(status=Status.CLOSED) & models.Q(closed_at__isnull=True)),
+                name="ticket_closed_time_matches_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.ticket_number} · {self.subject}"
+
+
+class TicketMessage(models.Model):
+    class Kind(models.TextChoices):
+        OWNER = "OWNER", "Owner"
+        SUPPORT = "SUPPORT", "Support"
+        ADMIN = "ADMIN", "Administrator"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="messages")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT)
+    author_kind = models.CharField(max_length=7, choices=Kind)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["ticket", "created_at"])]
+
+
+class TicketEvent(models.Model):
+    class Kind(models.TextChoices):
+        CREATED = "CREATED", "Created"
+        ASSIGNMENT_CHANGED = "ASSIGNMENT_CHANGED", "Assignment changed"
+        MESSAGE_ADDED = "MESSAGE_ADDED", "Message added"
+        PRIORITY_CHANGED = "PRIORITY_CHANGED", "Priority changed"
+        STATUS_CHANGED = "STATUS_CHANGED", "Status changed"
+        TRANSFERRED = "TRANSFERRED", "Transferred"
+        CLOSED = "CLOSED", "Closed"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True)
+    kind = models.CharField(max_length=18, choices=Kind)
+    data = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["ticket", "created_at"])]
