@@ -1,7 +1,7 @@
 from urllib.parse import urlsplit, urlunsplit
 
 from django.db.models import Count, Exists, OuterRef, Q
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.pagination import PageNumberPagination
@@ -18,9 +18,20 @@ class FAQPagination(PageNumberPagination):
     page_size_query_param = "page_size"
     max_page_size = 100
 
+    def get_schema_operation_parameters(self, view):
+        parameters = super().get_schema_operation_parameters(view)
+        for parameter in parameters:
+            parameter["schema"]["minimum"] = 1
+            if parameter["name"] == self.page_size_query_param:
+                parameter["schema"].update(maximum=self.max_page_size, default=self.page_size)
+        return parameters
+
     def paginate_queryset(self, queryset, request, view=None):
-        if "page" in request.query_params:
-            serializers.IntegerField(min_value=1).run_validation(request.query_params["page"])
+        try:
+            if "page" in request.query_params:
+                serializers.IntegerField(min_value=1).run_validation(request.query_params["page"])
+        except ValidationError as exc:
+            raise RequestError(400, "invalid_page", "Page must be a positive integer.") from exc
         try:
             return super().paginate_queryset(queryset, request, view)
         except NotFound as exc:
@@ -69,7 +80,7 @@ class FAQPostList(generics.ListAPIView):
     pagination_class = FAQPagination
     featured_only = False
 
-    @extend_schema(parameters=[FAQFilterSerializer, OpenApiParameter("page_size", int)])
+    @extend_schema(parameters=[FAQFilterSerializer])
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 

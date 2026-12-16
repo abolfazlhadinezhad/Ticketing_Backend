@@ -28,7 +28,11 @@ class FAQCatalogTests(APITestCase):
         self.assertEqual(featured["count"], 3)
         response = self.client.get(reverse("faq-posts"), {"page_size": 1})
         self.assertEqual(len(response.json()["results"]), 1)
-        self.assertIsNotNone(response.json()["next"])
+        self.assertTrue(response.json()["next"].startswith("/api/v1/faq/posts/?"))
+        for page in ("last", 0, 4):
+            invalid = self.client.get(reverse("faq-posts"), {"page_size": 1, "page": page})
+            self.assertEqual(invalid.status_code, 400)
+            self.assertEqual(invalid.data["code"], "invalid_page")
         response = self.client.get(reverse("faq-posts"), {"q": "مرورگر", "category": "technology"})
         self.assertEqual(response.json()["count"], 1)
         item = response.json()["results"][0]

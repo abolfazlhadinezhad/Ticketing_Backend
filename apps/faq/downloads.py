@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from config.api_errors import ErrorSerializer
 
-from .file_validation import MIME_TYPES, extension
+from .file_validation import IMAGE_TYPES, MIME_TYPES, extension
 from .models import FAQAnswer, FAQAttachment, FAQPost
 
 
@@ -31,7 +31,10 @@ def private_file(file, name, mime_type, *, attachment):
 class FAQCoverView(APIView):
     permission_classes = [AllowAny]
 
-    @extend_schema(responses={200: OpenApiTypes.BINARY, 404: ErrorSerializer})
+    @extend_schema(responses={
+        **{(200, value[0]): OpenApiTypes.BINARY for value in IMAGE_TYPES.values()},
+        404: ErrorSerializer,
+    })
     def get(self, request, slug):
         post = get_object_or_404(FAQPost.objects.published().exclude(cover_image=""), slug=slug)
         return private_file(post.cover_image, "", MIME_TYPES[extension(post.cover_image.name)], attachment=False)
@@ -40,7 +43,10 @@ class FAQCoverView(APIView):
 class FAQAttachmentView(APIView):
     permission_classes = [AllowAny]
 
-    @extend_schema(responses={200: OpenApiTypes.BINARY, 404: ErrorSerializer})
+    @extend_schema(responses={
+        **{(200, mime): OpenApiTypes.BINARY for mime in sorted(set(MIME_TYPES.values()))},
+        404: ErrorSerializer,
+    })
     def get(self, request, pk):
         attachment = get_object_or_404(FAQAttachment, pk=pk, answer__in=FAQAnswer.objects.visible())
         return private_file(attachment.file, attachment.file_name, attachment.mime_type, attachment=True)
