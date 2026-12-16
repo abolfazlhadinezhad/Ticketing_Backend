@@ -1,10 +1,14 @@
 from uuid import uuid4
 
 from django.conf import settings
-from django.db import models
+from django.db import models, router, transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
 
 from apps.accounts.models import Role
+
+from .file_validation import attachment_path, cover_path, validate_cover
 
 
 class FAQCategory(models.Model):
@@ -43,6 +47,7 @@ class FAQPost(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     published_at = models.DateTimeField(null=True, blank=True, editable=False)
+    cover_image = models.FileField(upload_to=cover_path, validators=[validate_cover], blank=True)
 
     objects = FAQPostQuerySet.as_manager()
 
@@ -56,7 +61,16 @@ class FAQPost(models.Model):
             self.published_at = timezone.now()
             if kwargs.get("update_fields") is not None:
                 kwargs["update_fields"] = {*kwargs["update_fields"], "published_at"}
-        super().save(*args, **kwargs)
+        update_fields = kwargs.get("update_fields")
+        if self._state.adding or (update_fields is not None and "cover_image" not in update_fields):
+            return super().save(*args, **kwargs)
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            previous = type(self).objects.using(using).select_for_update().filter(pk=self.pk)
+            old_name = previous.values_list("cover_image", flat=True).first()
+            super().save(*args, **kwargs)
+            if old_name and old_name != self.cover_image.name:
+                transaction.on_commit(lambda: self.cover_image.storage.delete(old_name), using=using, robust=True)
 
     def __str__(self):
         return self.question
@@ -119,3 +133,24 @@ class FAQVote(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["answer", "user"], name="faq_vote_once_per_user")]
+
+
+class FAQAttachment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    answer = models.ForeignKey(FAQAnswer, on_delete=models.CASCADE, related_name="attachments")
+    file = models.FileField(upload_to=attachment_path)
+    file_name = models.CharField(max_length=120)
+    mime_type = models.CharField(max_length=40)
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+
+@receiver(post_delete, sender=FAQAttachment)
+@receiver(post_delete, sender=FAQPost)
+def remove_faq_file(sender, instance, using, **kwargs):
+    field = instance.file if sender is FAQAttachment else instance.cover_image
+    if field:
+        transaction.on_commit(lambda: field.storage.delete(field.name), using=using, robust=True)

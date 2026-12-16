@@ -1,14 +1,23 @@
+import subprocess
+import wave
+from io import BytesIO
+from pathlib import Path
 from secrets import token_urlsafe
+from tempfile import TemporaryDirectory
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
+from imageio_ffmpeg import get_ffmpeg_exe
+from PIL import Image
+from pypdf import PdfWriter
 from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import Role, User
 from apps.accounts.tests.test_admin_entry import enter_admin
 
-from .models import FAQAnswer, FAQCategory, FAQPost, PostState
+from .models import FAQAnswer, FAQAttachment, FAQCategory, FAQPost, PostState
 
 
 class FAQCatalogTests(APITestCase):
@@ -134,3 +143,80 @@ class FAQAnswerTests(APITestCase):
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.put(reverse("faq-vote", args=[older["id"]])).status_code, 200)
         self.assertEqual(ordered_ids(), [official["id"], older["id"], newer["id"]])
+
+    def test_attachment_validation_visibility_and_cleanup(self):
+        image = BytesIO()
+        Image.new("RGB", (4, 4), "green").save(image, "PNG")
+        upload = lambda name, blob: SimpleUploadedFile(name, blob, content_type="application/octet-stream")
+        self.client.force_authenticate(self.student)
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            image_bytes = image.getvalue()
+            invalid_files = [
+                upload("image.svg", image_bytes), upload("mismatch.webp", image_bytes),
+                upload("fake.pdf", b"%PDF-1.6 fake"), upload("bogus.mp4", b"0123ftyp" + b"\0" * 20),
+            ]
+            for invalid in invalid_files:
+                rejected = self.client.post(self.answers_url, {"body": "Hello", "attachments": [invalid]}, format="multipart")
+                self.assertEqual(rejected.status_code, 400, invalid.name)
+            with override_settings(FAQ_MAX_ATTACHMENT_BYTES=4):
+                rejected = self.client.post(self.answers_url, {"body": "Hello", "attachments": [upload("file.png", image_bytes)]}, format="multipart")
+                self.assertEqual(rejected.data["fields"]["attachments"][0]["code"], "invalid_size")
+            with override_settings(FAQ_MAX_ATTACHMENTS=1):
+                files = [upload("one.png", image_bytes), upload("two.png", image_bytes)]
+                rejected = self.client.post(self.answers_url, {"body": "Hello", "attachments": files}, format="multipart")
+                self.assertEqual(rejected.data["fields"]["attachments"][0]["code"], "too_many_files")
+            self.assertFalse(FAQAttachment.objects.exists())
+            self.assertFalse(FAQAnswer.objects.exists())
+            self.assertEqual(list(Path(directory).rglob("*")), [])
+            result = self.client.post(
+                self.answers_url, {"body": "Here is an image", "attachments": [upload("عکس !ایمن.png", image_bytes)]},
+                format="multipart",
+            )
+            self.assertEqual(result.status_code, 201, result.data)
+            self.assertIsNone(result.data["attachments"][0]["download_url"])
+            item = FAQAttachment.objects.get()
+            self.assertNotIn("ایمن", item.file.name)
+            link = reverse("faq-attachment", args=[item.pk])
+            self.assertEqual(APIClient().get(link).status_code, 404)
+            answer = item.answer
+            answer.moderation_status = FAQAnswer.Status.APPROVED
+            answer.save(update_fields=["moderation_status"])
+            download = APIClient().get(link)
+            self.assertEqual(download["Content-Type"], "image/png")
+            self.assertTrue(download["Content-Disposition"].startswith("attachment;"))
+            self.assertEqual(download["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(b"".join(download.streaming_content), image_bytes)
+            self.post.state = PostState.HIDDEN
+            self.post.save(update_fields=["state"])
+            self.assertEqual(APIClient().get(link).status_code, 404)
+            with self.captureOnCommitCallbacks(execute=True):
+                answer.delete()
+            self.assertFalse(Path(directory, item.file.name).exists())
+
+    def test_upload_pdf_audio_and_video_with_verified_types(self):
+        pdf = BytesIO()
+        document = PdfWriter()
+        document.add_blank_page(width=100, height=100)
+        document.write(pdf)
+        audio = BytesIO()
+        with wave.open(audio, "wb") as track:
+            track.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+            track.writeframes(b"\0" * 8192)
+        self.client.force_authenticate(self.supporter)
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            sample = Path(directory) / "test.mp4"
+            subprocess.run(
+                [get_ffmpeg_exe(), "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.2",
+                 "-c:v", "mpeg4", str(sample)],
+                check=True, timeout=10,
+            )
+            files = [
+                SimpleUploadedFile("guide.pdf", pdf.getvalue()),
+                SimpleUploadedFile("hello.wav", audio.getvalue()),
+                SimpleUploadedFile("clip.mp4", sample.read_bytes()),
+            ]
+            result = self.client.post(self.answers_url, {"body": "Official answer", "attachments": files}, format="multipart")
+            self.assertEqual(result.status_code, 201, result.data)
+            items = result.data["attachments"]
+            self.assertEqual([item["mime_type"] for item in items], ["application/pdf", "audio/wav", "video/mp4"])
+            self.assertTrue(all(item["download_url"] for item in items))

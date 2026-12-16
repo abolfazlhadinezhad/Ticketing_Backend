@@ -116,6 +116,8 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_ROOT = BASE_DIR / "media"
+FAQ_MAX_ATTACHMENT_BYTES = int(os.getenv("FAQ_MAX_ATTACHMENT_BYTES", "10485760"))
+FAQ_MAX_ATTACHMENTS = int(os.getenv("FAQ_MAX_ATTACHMENTS", "4"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

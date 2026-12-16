@@ -1,14 +1,18 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers, status
+from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated, SAFE_METHODS
 from rest_framework.response import Response
 
 from apps.accounts.models import Role
 from config.api_errors import ErrorSerializer
 
-from .models import FAQAnswer, FAQPost
+from .file_validation import safe_download_name, validate_file
+from .models import FAQAnswer, FAQAttachment, FAQPost
 from .serializers import FAQAnswerSerializer
 from .views import FAQPagination
 
@@ -20,6 +24,19 @@ class CanWriteFAQAnswer(BasePermission):
 
 class WriteFAQAnswerSerializer(serializers.Serializer):
     body = serializers.CharField(max_length=10000)
+    attachments = serializers.ListField(child=serializers.FileField(), required=False)
+
+    def validate_attachments(self, uploads):
+        if len(uploads) > settings.FAQ_MAX_ATTACHMENTS:
+            raise serializers.ValidationError("Too many attachments.", code="too_many_files")
+        for upload in uploads:
+            try:
+                upload.detected_mime_type = validate_file(upload)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(
+                    f"{safe_download_name(upload.name)}: {exc.message}", code=exc.code,
+                ) from exc
+        return uploads
 
     def validate(self, attrs):
         unexpected = set(self.initial_data) - set(self.fields)
@@ -30,11 +47,21 @@ class WriteFAQAnswerSerializer(serializers.Serializer):
     def create(self, validated_data):
         author = self.context["request"].user
         official = author.role == Role.SUPPORTER
-        return FAQAnswer.objects.create(
+        uploads = validated_data.pop("attachments", [])
+        answer = FAQAnswer.objects.create(
             **validated_data, post=self.context["post"], author=author,
             author_display_name=author.display_name, author_kind=author.role, is_official=official,
             moderation_status=FAQAnswer.Status.APPROVED if official else FAQAnswer.Status.PENDING,
         )
+        for upload in uploads:
+            attachment = FAQAttachment(
+                answer=answer, file_name=safe_download_name(upload.name),
+                mime_type=upload.detected_mime_type, size=upload.size,
+            )
+            attachment.file.save(upload.name, upload, save=False)
+            self.context["stored_files"].append(attachment.file)
+            attachment.save()
+        return answer
 
 
 def published_post(view, *, lock=False):
@@ -54,27 +81,51 @@ class PrivateAnswerResponse:
 class PublishedAnswerList(PrivateAnswerResponse, generics.ListCreateAPIView):
     serializer_class = FAQAnswerSerializer
     pagination_class = FAQPagination
+    parser_classes = [JSONParser, MultiPartParser]
 
     def get_permissions(self):
         permission = AllowAny if self.request.method in SAFE_METHODS else CanWriteFAQAnswer
         return [permission()]
 
     def get_queryset(self):
-        return FAQAnswer.objects.visible().filter(post=published_post(self)).with_votes(self.request.user).order_by(
-            "-is_official", "-vote_count", "-created_at", "id",
+        return (
+            FAQAnswer.objects.visible().filter(post=published_post(self)).with_votes(self.request.user)
+            .prefetch_related("attachments").order_by("-is_official", "-vote_count", "-created_at", "id")
         )
 
     @extend_schema(
-        request=WriteFAQAnswerSerializer,
+        request={
+            "application/json": {
+                "type": "object", "required": ["body"],
+                "properties": {"body": {"type": "string", "maxLength": 10000}},
+            },
+            "multipart/form-data": {
+                "type": "object", "required": ["body"],
+                "properties": {
+                    "body": {"type": "string", "maxLength": 10000},
+                    "attachments": {"type": "array", "items": {"type": "string", "format": "binary"}},
+                },
+            },
+        },
         responses={201: FAQAnswerSerializer, 400: ErrorSerializer, 401: ErrorSerializer,
                    403: ErrorSerializer, 404: ErrorSerializer},
     )
-    @transaction.atomic
     def post(self, request, *args, **kwargs):
-        post = published_post(self, lock=True)
-        serializer = WriteFAQAnswerSerializer(data=request.data, context={"request": request, "post": post})
+        published_post(self)
+        serializer = WriteFAQAnswerSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        return Response(self.get_serializer(serializer.save()).data, status=status.HTTP_201_CREATED)
+        stored_files = []
+        try:
+            with transaction.atomic():
+                serializer.context.update(post=published_post(self, lock=True), stored_files=stored_files)
+                answer = serializer.save()
+                context = self.get_serializer_context() | {"public_files": answer.is_official}
+                data = self.get_serializer(answer, context=context).data
+        except Exception:
+            for file in stored_files:
+                file.storage.delete(file.name)
+            raise
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class MyFAQAnswerList(PrivateAnswerResponse, generics.ListAPIView):
@@ -83,9 +134,14 @@ class MyFAQAnswerList(PrivateAnswerResponse, generics.ListAPIView):
     pagination_class = FAQPagination
 
     def get_queryset(self):
-        return FAQAnswer.objects.filter(
-            post=published_post(self), author=self.request.user,
-        ).exclude(moderation_status=FAQAnswer.Status.APPROVED).with_votes(self.request.user).order_by("-created_at", "id")
+        return (
+            FAQAnswer.objects.filter(post=published_post(self), author=self.request.user)
+            .exclude(moderation_status=FAQAnswer.Status.APPROVED).with_votes(self.request.user)
+            .prefetch_related("attachments").order_by("-created_at", "id")
+        )
+
+    def get_serializer_context(self):
+        return super().get_serializer_context() | {"public_files": False}
 
 
 class PublishedAnswerDetail(PrivateAnswerResponse, generics.RetrieveAPIView):
@@ -93,4 +149,4 @@ class PublishedAnswerDetail(PrivateAnswerResponse, generics.RetrieveAPIView):
     serializer_class = FAQAnswerSerializer
 
     def get_queryset(self):
-        return FAQAnswer.objects.visible().with_votes(self.request.user)
+        return FAQAnswer.objects.visible().with_votes(self.request.user).prefetch_related("attachments")

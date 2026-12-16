@@ -1,8 +1,14 @@
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 from django.db.models.functions import Coalesce
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from django.urls import path, reverse
 from django.utils import timezone
+from django.utils.html import format_html
 
-from .models import FAQAnswer, FAQCategory, FAQPost, PostState
+from .downloads import private_file
+from .models import FAQAnswer, FAQAttachment, FAQCategory, FAQPost, PostState
 
 
 @admin.register(FAQCategory)
@@ -31,6 +37,20 @@ class FAQPostAdmin(admin.ModelAdmin):
         queryset.update(state=PostState.HIDDEN, updated_at=timezone.now())
 
 
+class FAQAttachmentInline(admin.TabularInline):
+    model = FAQAttachment
+    fields = ("file_link", "mime_type", "size")
+    readonly_fields = fields
+    extra = 0
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Download")
+    def file_link(self, obj):
+        return format_html('<a href="{}">{}</a>', reverse("admin:faq_attachment_download", args=[obj.pk]), obj.file_name)
+
+
 @admin.register(FAQAnswer)
 class FAQAnswerAdmin(admin.ModelAdmin):
     list_display = ("post", "author_display_name", "author_kind", "moderation_status", "created_at")
@@ -39,9 +59,25 @@ class FAQAnswerAdmin(admin.ModelAdmin):
     search_fields = ("post__question", "author_display_name", "body")
     readonly_fields = ("post", "author", "author_display_name", "author_kind", "is_official", "created_at", "updated_at")
     actions = ("approve", "reject", "hide")
+    inlines = [FAQAttachmentInline]
 
     def has_add_permission(self, request):
         return False
+
+    def get_urls(self):
+        return [
+            path("files/<uuid:pk>/", self.admin_site.admin_view(self.download), name="faq_attachment_download"),
+            *super().get_urls(),
+        ]
+
+    def download(self, request, pk):
+        if not request.user.has_perm("faq.view_faqattachment"):
+            raise PermissionDenied
+        item = get_object_or_404(FAQAttachment, pk=pk)
+        try:
+            return private_file(item.file, item.file_name, item.mime_type, attachment=True)
+        except NotFound as exc:
+            raise Http404 from exc
 
     @admin.action(description="Approve selected answers", permissions=["change"])
     def approve(self, request, queryset):
