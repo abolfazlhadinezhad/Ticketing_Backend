@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from rest_framework import serializers
 
 from apps.faq.file_validation import MIME_TYPES, extension, safe_download_name, valid_media, validate_file
+from config.malware import scan_upload
 
 from .models import TicketAttachment
 
@@ -116,6 +117,7 @@ def validate_ticket_file(upload):
         upload.seek(0)
     if not valid:
         raise ValidationError("File content does not match an allowed format.", code="invalid_content")
+    scan_upload(upload)
     return FILE_TYPES[suffix]
 
 

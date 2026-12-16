@@ -14,6 +14,8 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject
 
+from config.malware import scan_upload
+
 
 IMAGE_TYPES = {
     ".jpg": ("image/jpeg", "JPEG"), ".jpeg": ("image/jpeg", "JPEG"),
@@ -141,6 +143,7 @@ def validate_file(upload, *, image_only=False, max_bytes=None):
         upload.seek(0)
     if not valid:
         raise ValidationError("File content does not match an allowed format.", code="invalid_content")
+    scan_upload(upload)
     return MIME_TYPES[suffix]
 
 

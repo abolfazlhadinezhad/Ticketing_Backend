@@ -21,6 +21,8 @@ def explicit_list(name, default=""):
 
 SECRET_KEY = required_env("DJANGO_SECRET_KEY")
 DEBUG = os.getenv("DJANGO_DEBUG") == "1"
+CLAMAV_HOST = os.getenv("CLAMAV_HOST", "")
+CLAMAV_PORT = int(os.getenv("CLAMAV_PORT", "3310"))
 ADMIN_ENTRY_PATH = os.getenv("ADMIN_ENTRY_PATH", "")
 ALLOWED_HOSTS = explicit_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = explicit_list("DJANGO_CSRF_TRUSTED_ORIGINS")
@@ -56,6 +58,7 @@ AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "apps.accounts.admin_entry.MaskAdminEntry",
+    "config.response_security.PrivateApiResponses",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
