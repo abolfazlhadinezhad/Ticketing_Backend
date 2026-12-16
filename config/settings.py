@@ -128,5 +128,10 @@ SPECTACULAR_SETTINGS = {
     ],
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
-    "ENUM_NAME_OVERRIDES": {"AccountRole": "apps.accounts.models.Role"},
+    "ENUM_NAME_OVERRIDES": {
+        "AccountRole": "apps.accounts.models.Role",
+        "StudentLoginType": [("STUDENT", "Student")],
+        "SupporterLoginType": [("SUPPORTER", "Supporter")],
+        "AdminLoginType": [("ADMIN", "Administrator")],
+    },
 }

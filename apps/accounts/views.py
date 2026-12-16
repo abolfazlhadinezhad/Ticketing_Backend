@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.middleware.csrf import get_token, rotate_token
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework.authentication import CSRFCheck
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
@@ -16,7 +16,7 @@ from .passwords import change_password
 from .permissions import user_capabilities
 from .quotas import enforce_login_quota
 from .serializers import (
-    CSRFSerializer, LoginResultSerializer, LoginSerializer, PasswordChangeSerializer,
+    LOGIN_SERIALIZERS, CSRFSerializer, LoginResultSerializer, LoginTypeSerializer, PasswordChangeSerializer,
     SessionSerializer, UserSelfSerializer,
 )
 from .sessions import revoke_refresh, rotate_refresh
@@ -89,18 +89,25 @@ class LoginView(CookiePostView):
 
     @extend_schema(
         parameters=[CSRF_HEADER],
-        request=LoginSerializer,
+        request=PolymorphicProxySerializer(
+            component_name="AccountLogin",
+            serializers=LOGIN_SERIALIZERS,
+            resource_type_field_name="login_type",
+        ),
         responses={200: LoginResultSerializer, 400: ErrorSerializer, 401: ErrorSerializer,
                    403: ErrorSerializer, 429: ErrorSerializer},
     )
     def post(self, request):
-        serializer = LoginSerializer(data=request.data)
+        login_type = LoginTypeSerializer(data=request.data)
+        login_type.is_valid(raise_exception=True)
+        role = login_type.validated_data["login_type"]
+        serializer = LOGIN_SERIALIZERS[role](data=request.data)
         serializer.is_valid(raise_exception=True)
-        role = serializer.validated_data["login_type"]
-        login_name = login_name_for(role, serializer.validated_data["identifier"])
+        field = serializer.identifier_field
+        login_name = login_name_for(role, serializer.validated_data[field])
         enforce_login_quota(request, login_name)
         if login_name is None:
-            raise ValidationError({"identifier": "Invalid identifier format."})
+            raise ValidationError({field: "Invalid identifier format."})
 
         user = authenticate_credentials(role, login_name, serializer.validated_data["password"])
         if user is None:

@@ -3,7 +3,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from ..models import Role, User
 from ..provisioning import provision_academic_account
-from .test_login import AUTH
+from .test_login import AUTH, LOGIN_FIELDS
 
 
 class PasswordAndRoleTests(APITestCase):
@@ -20,7 +20,7 @@ class PasswordAndRoleTests(APITestCase):
     def login(self, role, identifier, password):
         csrf = self.client.get(AUTH + "csrf/").data["csrf_token"]
         return self.client.post(AUTH + "login/", {
-            "login_type": role, "identifier": identifier, "password": password,
+            "login_type": role, LOGIN_FIELDS[role]: identifier, "password": password,
         }, format="json", HTTP_X_CSRFTOKEN=csrf)
 
     def test_password_change_invalidates_access_and_refresh_and_preserves_exact_password(self):

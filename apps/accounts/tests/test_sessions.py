@@ -22,7 +22,7 @@ class SessionTests(APITestCase):
         self.client = APIClient(enforce_csrf_checks=True)
         csrf = self.client.get(AUTH + "csrf/").data["csrf_token"]
         response = self.client.post(AUTH + "login/", {
-            "login_type": Role.SUPPORTER, "identifier": "test-support", "password": self.password,
+            "login_type": Role.SUPPORTER, "supporter_code": "test-support", "password": self.password,
         }, format="json", HTTP_X_CSRFTOKEN=csrf)
         self.assertEqual(response.status_code, 200, response.data)
         self.csrf = response.data["csrf_token"]

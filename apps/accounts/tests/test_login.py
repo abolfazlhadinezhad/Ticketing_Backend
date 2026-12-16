@@ -7,6 +7,7 @@ from ..provisioning import provision_academic_account
 
 
 AUTH = "/api/v1/auth/"
+LOGIN_FIELDS = {Role.STUDENT: "student_id", Role.SUPPORTER: "supporter_code", Role.ADMIN: "username"}
 
 
 class LoginTests(APITestCase):
@@ -17,6 +18,8 @@ class LoginTests(APITestCase):
         provision_academic_account(Role.STUDENT, cls.student_number, "Test Student", cls.initial_password)
         provision_academic_account(Role.SUPPORTER, "00-AB", "Test Supporter", cls.initial_password)
         provision_academic_account(Role.SUPPORTER, "test-support", "Test Support", "test-support-password")
+        # The same identifier can exist in the admin and supporter realms.
+        User.objects.create_superuser("test-support", "Test Admin", "test-admin-password")
 
     def setUp(self):
         self.client = APIClient(enforce_csrf_checks=True)
@@ -24,7 +27,7 @@ class LoginTests(APITestCase):
 
     def login(self, role, identifier, password=None):
         return self.client.post(AUTH + "login/", {
-            "login_type": role, "identifier": identifier,
+            "login_type": role, LOGIN_FIELDS[role]: identifier,
             "password": self.initial_password if password is None else password,
         }, format="json", HTTP_X_CSRFTOKEN=self.csrf)
 
@@ -54,7 +57,7 @@ class LoginTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["user"]["role"], Role.SUPPORTER)
         self.assertTrue(response.data["user"]["capabilities"]["can_support_tickets"])
-        self.assertFalse(response.data["user"]["capabilities"]["can_create_ticket"])
+        self.assertTrue(response.data["user"]["capabilities"]["can_create_ticket"])
 
     def test_supporter_without_an_allowlisted_profile_is_rejected(self):
         User.objects.create_user("unlisted", "Unlisted", self.initial_password, role=Role.SUPPORTER)
@@ -65,7 +68,7 @@ class LoginTests(APITestCase):
     def test_number_format_and_roster_are_both_checked(self):
         response = self.login(Role.STUDENT, self.student_number[1:])
         self.assertEqual(response.status_code, 400)
-        self.assertIn("identifier", response.data["fields"])
+        self.assertIn("student_id", response.data["fields"])
         same_year = self.student_number[:3] + "8765432"
         self.assertEqual(self.login(Role.STUDENT, same_year).data["code"], "invalid_credentials")
         User.objects.create_user("7".zfill(10), "No profile", self.initial_password, role=Role.STUDENT)
@@ -77,6 +80,40 @@ class LoginTests(APITestCase):
         self.assertEqual(wrong_password.status_code, 401)
         self.assertEqual(wrong_password.data, wrong_role.data)
         self.assertNotIn("ticketing_refresh", wrong_password.cookies)
+
+    def test_admin_username_is_separate_from_supporter_code(self):
+        admin = self.login(Role.ADMIN, "test-support", "test-admin-password")
+        self.assertEqual(admin.status_code, 200, admin.data)
+        self.assertEqual(admin.data["user"]["role"], Role.ADMIN)
+        self.assertTrue(admin.data["user"]["capabilities"]["can_view_admin_dashboard"])
+
+    def test_removed_role_and_credentials_from_another_role_are_rejected(self):
+        for payload, field in (
+            ({"login_type": "PROFESSOR", "supporter_code": "00-AB"}, "login_type"),
+            ({"login_type": "STUDENT", "identifier": self.student_number}, "student_id"),
+            ({"login_type": "ADMIN", "supporter_code": "test-support"}, "username"),
+            ({"login_type": "SUPPORTER", "username": "test-support"}, "supporter_code"),
+            ({"login_type": "ADMIN", "username": "test-support", "student_id": self.student_number}, "non_field_errors"),
+        ):
+            with self.subTest(field=field):
+                result = self.client.post(AUTH + "login/", {**payload, "password": self.initial_password},
+                                          format="json", HTTP_X_CSRFTOKEN=self.csrf)
+                self.assertEqual(result.status_code, 400, result.data)
+                self.assertIn(field, result.data["fields"])
+
+    @override_settings(DEBUG=True)
+    def test_openapi_declares_exactly_three_login_variants(self):
+        result = self.client.get("/api/v1/schema/?format=json")
+        self.assertEqual(result.status_code, 200)
+        schema = result.json()
+        body = schema["paths"][AUTH + "login/"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+        components = schema["components"]["schemas"]
+        login = components[body["$ref"].split("/")[-1]]
+        variants = login["discriminator"]["mapping"]
+        self.assertEqual(set(variants), set(LOGIN_FIELDS))
+        for role, field in LOGIN_FIELDS.items():
+            variant = components[variants[role].split("/")[-1]]
+            self.assertEqual(set(variant["required"]), {"login_type", field, "password"})
 
     def test_write_requires_csrf_and_current_user_requires_bearer(self):
         missing_csrf = self.client.post(AUTH + "login/", {}, format="json")
