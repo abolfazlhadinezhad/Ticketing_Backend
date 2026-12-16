@@ -253,3 +253,21 @@ class TicketTests(APITestCase):
         self.assertEqual(self.client.post(endpoint("reopen")).status_code, 409)
         self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 201)
         self.assertEqual(TicketFeedback.objects.filter(ticket_id=ticket["id"], active=True).count(), 1)
+
+    def test_saved_replies_enforce_personal_and_team_scope(self):
+        listing = reverse("saved-reply-list")
+        payload = {"title": "Registration", "category": "Academic", "body": "Review your course list."}
+        self.as_user(self.owner)
+        self.assertEqual(self.client.post(listing, payload, format="json").status_code, 403)
+        self.as_user(self.supporter)
+        personal = self.client.post(listing, payload, format="json")
+        self.assertEqual(personal.status_code, 201)
+        self.assertEqual(self.client.post(listing, {**payload, "team": self.team.id}, format="json").status_code, 403)
+        self.as_user(self.admin)
+        shared = self.client.post(listing, {**payload, "team": self.team.id}, format="json")
+        self.assertEqual(shared.status_code, 201)
+        self.as_user(self.colleague)
+        self.assertEqual(self.client.get(listing, {"q": "course"}).data["count"], 1)
+        self.assertEqual(self.client.delete(reverse("saved-reply-detail", args=[shared.data["id"]])).status_code, 404)
+        self.as_user(self.destination)
+        self.assertEqual(self.client.get(listing).data["count"], 0)

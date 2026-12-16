@@ -163,3 +163,20 @@ class TicketFeedback(models.Model):
             models.UniqueConstraint(fields=["ticket"], condition=models.Q(active=True), name="ticket_feedback_one_active"),
             models.CheckConstraint(condition=models.Q(rating__gte=1, rating__lte=5), name="ticket_feedback_rating_range"),
         ]
+
+
+class SavedReply(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, null=True, blank=True)
+    team = models.ForeignKey("directory.SupportTeam", models.PROTECT, null=True, blank=True)
+    title = models.CharField(max_length=150)
+    category = models.CharField(max_length=80, blank=True)
+    body = models.CharField(max_length=10000)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "title", "id"]
+        constraints = [models.CheckConstraint(
+            condition=models.Q(owner__isnull=False, team__isnull=True) | models.Q(owner__isnull=True, team__isnull=False),
+            name="saved_reply_one_owner",
+        )]

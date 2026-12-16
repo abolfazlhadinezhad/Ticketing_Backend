@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Ticket, TicketAttachment, TicketEvent, TicketMessage
+from .models import MessageRead, SavedReply, Ticket, TicketAttachment, TicketEvent, TicketFeedback, TicketMessage
 
 
 class AuditAdmin(admin.ModelAdmin):
@@ -39,3 +39,35 @@ class EventAdmin(AuditAdmin):
 class AttachmentAdmin(AuditAdmin):
     fields = ("message", "original_name", "content_type", "size_bytes", "created_at")
     list_display = ("original_name", "content_type", "size_bytes", "created_at")
+
+
+@admin.register(SavedReply)
+class SavedReplyAdmin(admin.ModelAdmin):
+    fields = ("team", "title", "category", "body")
+    list_display = ("title", "category", "team", "updated_at")
+    list_filter = ("category", "team")
+    search_fields = ("title", "body")
+    autocomplete_fields = ("team",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(team__isnull=False)
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if "team" in form.base_fields:
+            form.base_fields["team"].required = True
+        return form
+
+
+@admin.register(TicketFeedback)
+class FeedbackAdmin(AuditAdmin):
+    list_display = ("ticket", "cycle", "rating", "team", "supporter", "active")
+    list_filter = ("rating", "active", "team")
+    search_fields = ("ticket__ticket_number",)
+    list_select_related = ("ticket", "team", "supporter")
+
+
+@admin.register(MessageRead)
+class ReceiptAdmin(AuditAdmin):
+    list_display = ("message_id", "reader", "read_at")
+    list_select_related = ("reader",)
