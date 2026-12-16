@@ -178,3 +178,30 @@ class TicketTests(APITestCase):
             }, format="multipart")
             self.assertEqual(reply.status_code, 201, reply.data)
             self.assertEqual(reply.data["attachments"][0]["original_name"], "guide.docx")
+
+    def test_internal_note_and_attachment_are_excluded_from_all_owner_responses(self):
+        ticket = self.create()
+        messages = reverse("ticket-messages", args=[ticket["id"]])
+        history = reverse("ticket-history", args=[ticket["id"]])
+        self.assertEqual(self.client.post(messages, {"body": "Hidden", "is_internal": True}, format="json").status_code, 403)
+        image = BytesIO()
+        Image.new("RGB", (4, 4), "green").save(image, "PNG")
+        self.as_user(self.supporter)
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            note = self.client.post(messages, {
+                "body": "Private text", "is_internal": True,
+                "attachments": [SimpleUploadedFile("private.png", image.getvalue())],
+            }, format="multipart")
+            self.assertEqual(note.status_code, 201, note.data)
+            self.assertTrue(note.data["is_internal"])
+            link = note.data["attachments"][0]["download_url"]
+            self.as_user(self.colleague)
+            self.assertEqual(self.client.get(messages).data["count"], 2)
+            self.assertEqual(self.client.get(link).status_code, 200)
+            self.as_user(self.owner)
+            self.assertEqual(self.client.get(messages).data["count"], 1)
+            self.assertFalse(any(row["is_internal"] for row in self.client.get(history).data["results"]))
+            self.assertEqual(self.client.get(link).status_code, 404)
+            detail = self.client.get(reverse("ticket-detail", args=[ticket["id"]])).data
+            self.assertEqual(detail["status"], ticket["status"])
+            self.assertEqual(detail["updated_at"], ticket["updated_at"])

@@ -19,14 +19,22 @@ TRANSITIONS = {
 CONVERSATION = {Status.OPEN, Status.IN_PROGRESS, Status.WAITING_FOR_STUDENT}
 
 
+def can_view_internal(ticket, user):
+    return (user.role == Role.ADMIN and user.is_staff) or (
+        user.role == Role.SUPPORTER and ticket.created_by_id != user.pk
+    )
+
+
 def allowed_actions(ticket, user):
     owner = ticket.created_by_id == user.pk
     admin = user.role == Role.ADMIN and user.is_staff
-    staff = admin or (user.role == Role.SUPPORTER and not owner)
+    staff = can_view_internal(ticket, user)
     actions = []
     if ticket.status != Status.CLOSED:
         if ticket.status in CONVERSATION:
             actions.append("REPLY")
+            if staff:
+                actions.append("ADD_NOTE")
         if owner:
             actions.append("CLOSE")
         if staff:
@@ -56,8 +64,8 @@ def route_snapshot(ticket):
     }
 
 
-def record(ticket, actor, kind, data=None, notify=None):
-    event = TicketEvent.objects.create(ticket=ticket, actor=actor, kind=kind, data=data or {})
+def record(ticket, actor, kind, data=None, notify=None, *, internal=False):
+    event = TicketEvent.objects.create(ticket=ticket, actor=actor, kind=kind, data=data or {}, is_internal=internal)
     if notify:
         recipients = set()
         if notify in {"owner", "both"}:
@@ -118,14 +126,17 @@ def apply_status(ticket, actor, status, *, notify=None):
         record(ticket, actor, TicketEvent.Kind.CLOSED, route_snapshot(ticket))
 
 
-def add_message(ticket, actor, body, *, initial=False):
+def add_message(ticket, actor, body, *, initial=False, internal=False):
     owner = ticket.created_by_id == actor.pk
     if not initial:
-        require_action(ticket, actor, "REPLY")
+        require_action(ticket, actor, "ADD_NOTE" if internal else "REPLY")
     kind = TicketMessage.Kind.OWNER if owner else (
         TicketMessage.Kind.ADMIN if actor.role == Role.ADMIN else TicketMessage.Kind.SUPPORT
     )
-    message = ticket.messages.create(author=actor, author_kind=kind, body=body)
+    message = ticket.messages.create(author=actor, author_kind=kind, body=body, is_internal=internal)
+    if internal:
+        record(ticket, actor, TicketEvent.Kind.MESSAGE_ADDED, {"message_id": str(message.pk)}, internal=True)
+        return message
     if not initial:
         if owner and ticket.status == Status.WAITING_FOR_STUDENT:
             apply_status(ticket, actor, Status.IN_PROGRESS)

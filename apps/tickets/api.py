@@ -76,7 +76,7 @@ class MessageOutput(serializers.ModelSerializer):
 
     class Meta:
         model = TicketMessage
-        fields = ("id", "author", "author_kind", "body", "attachments", "created_at")
+        fields = ("id", "author", "author_kind", "is_internal", "body", "attachments", "created_at")
 
 
 class EventOutput(serializers.ModelSerializer):
@@ -84,7 +84,7 @@ class EventOutput(serializers.ModelSerializer):
 
     class Meta:
         model = TicketEvent
-        fields = ("id", "actor", "kind", "data", "created_at")
+        fields = ("id", "actor", "kind", "is_internal", "data", "created_at")
 
 
 class MessageInput(serializers.Serializer):
@@ -99,6 +99,10 @@ class TicketInput(RouteInput, MessageInput):
     subject = serializers.CharField(max_length=200)
     assignee_id = serializers.UUIDField(required=False, allow_null=True)
     priority = serializers.ChoiceField(choices=Priority.choices, default=Priority.NORMAL)
+
+
+class ReplyInput(MessageInput):
+    is_internal = serializers.BooleanField(required=False, default=False)
 
 
 class TicketFilter(serializers.Serializer):
@@ -165,6 +169,8 @@ def multipart_schema(serialized_input):
             subject={"type": "string", "maxLength": 200}, priority={"type": "string", "enum": Priority.values},
         )
         multipart["required"].extend(["system_id", "section_id", "subject"])
+    if serialized_input is ReplyInput:
+        multipart["properties"]["is_internal"] = {"type": "boolean", "default": False}
     return {"application/json": serialized_input, "multipart/form-data": multipart}
 
 
@@ -238,6 +244,12 @@ class TicketObject:
             # Recheck access after acquiring the lock, including any concurrent transfer.
         return get_object_or_404(queryset, pk=self.kwargs["pk"])
 
+    def visible_messages(self, ticket):
+        messages = ticket.messages.all()
+        if not workflow.can_view_internal(ticket, self.request.user):
+            messages = messages.filter(is_internal=False)
+        return messages
+
 
 class Details(TicketObject, generics.RetrieveAPIView):
     serializer_class = TicketDetail
@@ -252,16 +264,25 @@ class Messages(TicketObject, generics.ListCreateAPIView):
     parser_classes = [JSONParser, MultiPartParser]
 
     def get_queryset(self):
-        return self.ticket().messages.select_related("author").prefetch_related("attachments")
+        ticket = self.ticket()
+        return self.visible_messages(ticket).select_related("author").prefetch_related("attachments")
 
-    @extend_schema(request=multipart_schema(MessageInput), responses={201: MessageOutput})
+    @extend_schema(request=multipart_schema(ReplyInput), responses={201: MessageOutput})
     def post(self, request, *args, **kwargs):
-        workflow.require_action(self.ticket(), request.user, "REPLY")
-        data = MessageInput(data=request.data)
+        ticket = self.ticket()
+        workflow.require_action(ticket, request.user, "REPLY")
+        data = ReplyInput(data=request.data)
+        # Check note privileges before validating or reading attached files.
+        if not workflow.can_view_internal(ticket, request.user):
+            internal = serializers.BooleanField().run_validation(request.data.get("is_internal", False))
+            if internal:
+                raise PermissionDenied()
         data.is_valid(raise_exception=True)
         with ticket_transaction() as stored:
             ticket = self.ticket(lock=True)
-            message = workflow.add_message(ticket, request.user, data.validated_data["body"])
+            message = workflow.add_message(
+                ticket, request.user, data.validated_data["body"], internal=data.validated_data["is_internal"],
+            )
             save_attachments(message, data.validated_data.get("attachments", []), stored)
         return Response(self.get_serializer(message).data, status=status.HTTP_201_CREATED)
 
@@ -271,7 +292,9 @@ class History(TicketObject, generics.ListAPIView):
     pagination_class = StandardPagination
 
     def get_queryset(self):
-        return self.ticket().events.select_related("actor")
+        ticket = self.ticket()
+        events = ticket.events.select_related("actor")
+        return events if workflow.can_view_internal(ticket, self.request.user) else events.filter(is_internal=False)
 
 
 class UploadOptionsSerializer(serializers.Serializer):
@@ -360,7 +383,7 @@ class Download(TicketObject, generics.GenericAPIView):
     })
     def get(self, request, *args, **kwargs):
         item = get_object_or_404(
-            TicketAttachment, pk=self.kwargs["attachment"], message__ticket=self.ticket(),
+            TicketAttachment, pk=self.kwargs["attachment"], message__in=self.visible_messages(self.ticket()),
         )
         return private_file(item.file, item.original_name, item.content_type, attachment=True)
 
