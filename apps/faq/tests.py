@@ -104,3 +104,33 @@ class FAQAnswerTests(APITestCase):
                 public = APIClient().get(self.answers_url).data["results"]
                 expected_ids = [official["id"], student["id"]] if action == "approve" else [official["id"]]
                 self.assertEqual([answer["id"] for answer in public], expected_ids)
+
+    def test_vote_is_unique_reversible_and_never_targets_hidden_or_own_answers(self):
+        official = self.answer(self.supporter).data
+        pending = self.answer(self.student).data
+        vote = reverse("faq-vote", args=[official["id"]])
+        self.assertEqual(APIClient().put(vote).status_code, 401)
+        self.client.force_authenticate(self.supporter)
+        self.assertEqual(self.client.put(vote).data["code"], "self_vote")
+        self.assertEqual(self.client.put(reverse("faq-vote", args=[pending["id"]])).status_code, 404)
+        self.client.force_authenticate(self.student)
+        for operation in (self.client.put, self.client.post):
+            self.assertEqual(operation(vote).data, {"viewer_has_voted": True, "vote_count": 1})
+        mine = self.client.get(self.answers_url).data["results"][0]
+        self.assertTrue(mine["viewer_has_voted"])
+        anonymous = APIClient().get(self.answers_url).data["results"][0]
+        self.assertFalse(anonymous["viewer_has_voted"])
+        self.assertEqual(anonymous["vote_count"], 1)
+        for _ in range(2):
+            self.assertEqual(self.client.delete(vote).data, {"viewer_has_voted": False, "vote_count": 0})
+
+    def test_official_then_student_vote_count_then_recency(self):
+        older = self.answer(self.student).data
+        newer = self.answer(self.other).data
+        official = self.answer(self.supporter).data
+        FAQAnswer.objects.filter(pk__in=[older["id"], newer["id"]]).update(moderation_status="APPROVED")
+        ordered_ids = lambda: [row["id"] for row in self.client.get(self.answers_url).data["results"]]
+        self.assertEqual(ordered_ids(), [official["id"], newer["id"], older["id"]])
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.put(reverse("faq-vote", args=[older["id"]])).status_code, 200)
+        self.assertEqual(ordered_ids(), [official["id"], older["id"], newer["id"]])

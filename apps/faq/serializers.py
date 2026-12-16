@@ -29,12 +29,14 @@ class FAQPostDetailSerializer(FAQPostSerializer):
 
 class FAQAnswerSerializer(serializers.ModelSerializer):
     viewer_is_author = serializers.SerializerMethodField()
+    viewer_has_voted = serializers.BooleanField(read_only=True, default=False)
+    vote_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = FAQAnswer
         fields = (
             "id", "author_display_name", "author_kind", "is_official", "body",
-            "moderation_status", "viewer_is_author", "created_at", "updated_at",
+            "moderation_status", "viewer_is_author", "viewer_has_voted", "vote_count", "created_at", "updated_at",
         )
 
     def get_viewer_is_author(self, answer) -> bool:

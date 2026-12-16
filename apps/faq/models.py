@@ -68,6 +68,12 @@ class FAQAnswerQuerySet(models.QuerySet):
             moderation_status=FAQAnswer.Status.APPROVED, post__in=FAQPost.objects.published(),
         )
 
+    def with_votes(self, user):
+        viewer_has_voted = models.Value(False)
+        if user.is_authenticated:
+            viewer_has_voted = models.Exists(FAQVote.objects.filter(answer=models.OuterRef("pk"), user=user))
+        return self.annotate(vote_count=models.Count("votes"), viewer_has_voted=viewer_has_voted)
+
 
 class FAQAnswer(models.Model):
     class Status(models.TextChoices):
@@ -104,3 +110,12 @@ class FAQAnswer(models.Model):
 
     def __str__(self):
         return f"{self.author_display_name} · {self.post}"
+
+
+class FAQVote(models.Model):
+    answer = models.ForeignKey(FAQAnswer, on_delete=models.CASCADE, related_name="votes")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["answer", "user"], name="faq_vote_once_per_user")]

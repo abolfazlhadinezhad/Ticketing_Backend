@@ -2,6 +2,7 @@ from django.urls import path
 
 from .answers import MyFAQAnswerList, PublishedAnswerDetail, PublishedAnswerList
 from .views import FAQCategoryList, FAQPostDetail, FAQPostList
+from .votes import FAQVoteView
 
 
 urlpatterns = [
@@ -12,4 +13,5 @@ urlpatterns = [
     path("posts/<str:slug>/answers/", PublishedAnswerList.as_view(), name="faq-answers"),
     path("posts/<str:slug>/my-answers/", MyFAQAnswerList.as_view(), name="faq-my-answers"),
     path("answers/<uuid:pk>/", PublishedAnswerDetail.as_view(), name="faq-answer"),
+    path("answers/<uuid:pk>/vote/", FAQVoteView.as_view(), name="faq-vote"),
 ]

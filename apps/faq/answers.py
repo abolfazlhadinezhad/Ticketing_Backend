@@ -44,7 +44,14 @@ def published_post(view, *, lock=False):
     return get_object_or_404(queryset, slug=view.kwargs["slug"])
 
 
-class PublishedAnswerList(generics.ListCreateAPIView):
+class PrivateAnswerResponse:
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class PublishedAnswerList(PrivateAnswerResponse, generics.ListCreateAPIView):
     serializer_class = FAQAnswerSerializer
     pagination_class = FAQPagination
 
@@ -53,7 +60,9 @@ class PublishedAnswerList(generics.ListCreateAPIView):
         return [permission()]
 
     def get_queryset(self):
-        return FAQAnswer.objects.visible().filter(post=published_post(self))
+        return FAQAnswer.objects.visible().filter(post=published_post(self)).with_votes(self.request.user).order_by(
+            "-is_official", "-vote_count", "-created_at", "id",
+        )
 
     @extend_schema(
         request=WriteFAQAnswerSerializer,
@@ -68,7 +77,7 @@ class PublishedAnswerList(generics.ListCreateAPIView):
         return Response(self.get_serializer(serializer.save()).data, status=status.HTTP_201_CREATED)
 
 
-class MyFAQAnswerList(generics.ListAPIView):
+class MyFAQAnswerList(PrivateAnswerResponse, generics.ListAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = FAQAnswerSerializer
     pagination_class = FAQPagination
@@ -76,12 +85,12 @@ class MyFAQAnswerList(generics.ListAPIView):
     def get_queryset(self):
         return FAQAnswer.objects.filter(
             post=published_post(self), author=self.request.user,
-        ).exclude(moderation_status=FAQAnswer.Status.APPROVED).order_by("-created_at", "id")
+        ).exclude(moderation_status=FAQAnswer.Status.APPROVED).with_votes(self.request.user).order_by("-created_at", "id")
 
 
-class PublishedAnswerDetail(generics.RetrieveAPIView):
+class PublishedAnswerDetail(PrivateAnswerResponse, generics.RetrieveAPIView):
     permission_classes = [AllowAny]
     serializer_class = FAQAnswerSerializer
 
     def get_queryset(self):
-        return FAQAnswer.objects.visible()
+        return FAQAnswer.objects.visible().with_votes(self.request.user)
