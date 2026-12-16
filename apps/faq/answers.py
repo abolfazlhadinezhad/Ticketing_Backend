@@ -12,6 +12,7 @@ from apps.accounts.models import Role
 from config.api_errors import ErrorSerializer
 
 from .file_validation import safe_download_name, validate_file
+from .guest_votes import guest_voter, set_guest_voter
 from .models import FAQAnswer, FAQAttachment, FAQPost
 from .serializers import FAQAnswerSerializer
 from .views import FAQPagination
@@ -75,6 +76,9 @@ class PrivateAnswerResponse:
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
         response["Cache-Control"] = "private, no-store"
+        if request.method == "GET" and response.status_code == 200 and not request.user.is_authenticated:
+            if not guest_voter(request):
+                set_guest_voter(response)
         return response
 
 
@@ -89,7 +93,8 @@ class PublishedAnswerList(PrivateAnswerResponse, generics.ListCreateAPIView):
 
     def get_queryset(self):
         return (
-            FAQAnswer.objects.visible().filter(post=published_post(self)).with_votes(self.request.user)
+            FAQAnswer.objects.visible().filter(post=published_post(self))
+            .with_votes(self.request.user, guest_voter(self.request))
             .prefetch_related("attachments").order_by("-is_official", "-vote_count", "-created_at", "id")
         )
 
@@ -149,4 +154,6 @@ class PublishedAnswerDetail(PrivateAnswerResponse, generics.RetrieveAPIView):
     serializer_class = FAQAnswerSerializer
 
     def get_queryset(self):
-        return FAQAnswer.objects.visible().with_votes(self.request.user).prefetch_related("attachments")
+        return FAQAnswer.objects.visible().with_votes(
+            self.request.user, guest_voter(self.request),
+        ).prefetch_related("attachments")

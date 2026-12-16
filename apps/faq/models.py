@@ -82,10 +82,12 @@ class FAQAnswerQuerySet(models.QuerySet):
             moderation_status=FAQAnswer.Status.APPROVED, post__in=FAQPost.objects.published(),
         )
 
-    def with_votes(self, user):
+    def with_votes(self, user, guest=None):
         viewer_has_voted = models.Value(False)
         if user.is_authenticated:
             viewer_has_voted = models.Exists(FAQVote.objects.filter(answer=models.OuterRef("pk"), user=user))
+        elif guest:
+            viewer_has_voted = models.Exists(FAQVote.objects.filter(answer=models.OuterRef("pk"), guest=guest))
         return self.annotate(vote_count=models.Count("votes"), viewer_has_voted=viewer_has_voted)
 
 
@@ -128,11 +130,20 @@ class FAQAnswer(models.Model):
 
 class FAQVote(models.Model):
     answer = models.ForeignKey(FAQAnswer, on_delete=models.CASCADE, related_name="votes")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True)
+    guest = models.UUIDField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["answer", "user"], name="faq_vote_once_per_user")]
+        constraints = [
+            models.UniqueConstraint(fields=["answer", "user"], name="faq_vote_once_per_user"),
+            models.UniqueConstraint(fields=["answer", "guest"], name="faq_vote_once_per_guest"),
+            models.CheckConstraint(
+                condition=models.Q(user__isnull=False, guest__isnull=True)
+                | models.Q(user__isnull=True, guest__isnull=False),
+                name="faq_vote_one_identity",
+            ),
+        ]
 
 
 class FAQAttachment(models.Model):

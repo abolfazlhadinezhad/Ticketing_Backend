@@ -122,7 +122,6 @@ class FAQAnswerTests(APITestCase):
         official = self.answer(self.supporter).data
         pending = self.answer(self.student).data
         vote = reverse("faq-vote", args=[official["id"]])
-        self.assertEqual(APIClient().put(vote).status_code, 401)
         self.client.force_authenticate(self.supporter)
         self.assertEqual(self.client.put(vote).data["code"], "self_vote")
         self.assertEqual(self.client.put(reverse("faq-vote", args=[pending["id"]])).status_code, 404)
@@ -136,6 +135,28 @@ class FAQAnswerTests(APITestCase):
         self.assertEqual(anonymous["vote_count"], 1)
         for _ in range(2):
             self.assertEqual(self.client.delete(vote).data, {"viewer_has_voted": False, "vote_count": 0})
+
+    def test_guest_voting_requires_csrf_and_survives_reload_without_duplicate_votes(self):
+        official = self.answer(self.supporter).data
+        pending = self.answer(self.student).data
+        vote = reverse("faq-vote", args=[official["id"]])
+        guest = APIClient(enforce_csrf_checks=True)
+        guest.get(self.answers_url)
+        self.assertTrue(guest.cookies["ticketing_faq_voter"]["httponly"])
+        self.assertEqual(guest.put(vote).status_code, 403)
+        csrf = guest.get(reverse("auth-csrf")).data["csrf_token"]
+        headers = {"HTTP_X_CSRFTOKEN": csrf}
+        self.assertEqual(guest.put(vote, HTTP_ORIGIN="https://other.invalid", **headers).status_code, 403)
+        self.assertEqual(guest.put(reverse("faq-vote", args=[pending["id"]]), **headers).status_code, 404)
+        for operation in (guest.put, guest.post):
+            self.assertEqual(operation(vote, **headers).data, {"viewer_has_voted": True, "vote_count": 1})
+        detail = reverse("faq-answer", args=[official["id"]])
+        self.assertTrue(guest.get(detail).data["viewer_has_voted"])
+        self.assertTrue(guest.get(self.answers_url).data["results"][0]["viewer_has_voted"])
+        other_guest = APIClient()
+        self.assertFalse(other_guest.get(detail).data["viewer_has_voted"])
+        self.assertEqual(other_guest.delete(vote).data["vote_count"], 1)
+        self.assertEqual(guest.delete(vote, **headers).data, {"viewer_has_voted": False, "vote_count": 0})
 
     def test_official_then_student_vote_count_then_recency(self):
         older = self.answer(self.student).data

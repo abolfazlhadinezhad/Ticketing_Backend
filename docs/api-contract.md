@@ -107,15 +107,17 @@
 | `POST /faq/posts/{slug}/answers/` | دانشجو یا پشتیبان؛ JSON با `{body}` یا multipart با `body` و فیلد تکرارشوندهٔ `attachments` | `201 FAQAnswer`؛ دانشجو `PENDING`، پشتیبان `APPROVED` |
 | `GET /faq/posts/{slug}/my-answers/` | JWT، صفحه‌بندی | پاسخ‌های منتشرنشدهٔ همان کاربر در همین سؤال، با وضعیت بررسی |
 | `GET /faq/answers/{id}/` | JWT اختیاری | یک پاسخ منتشرشده |
-| `PUT` یا `POST /faq/answers/{id}/vote/` | JWT، بدون بدنه | `200 {viewer_has_voted:true,vote_count}`؛ تکرار درخواست رأی دوم ایجاد نمی‌کند |
-| `DELETE /faq/answers/{id}/vote/` | JWT | `200 {viewer_has_voted:false,vote_count}`؛ حذف تکرارپذیر |
+| `PUT` یا `POST /faq/answers/{id}/vote/` | JWT یا کوکی مهمان و CSRF، بدون بدنه | `200 {viewer_has_voted:true,vote_count}`؛ تکرار درخواست با همان هویت رأی دوم ایجاد نمی‌کند |
+| `DELETE /faq/answers/{id}/vote/` | JWT یا کوکی مهمان و CSRF | `200 {viewer_has_voted:false,vote_count}`؛ حذف تکرارپذیر |
 | `GET /faq/upload-options/` | عمومی | `{max_bytes,max_files,extensions}` برای اعتبارسنجی اولیهٔ رابط |
 | `GET /faq/posts/{slug}/cover/` | عمومی | تصویر سؤال منتشرشده؛ بدون تصویر یا پس از لغو انتشار `404` |
 | `GET /faq/attachments/{id}/download/` | عمومی برای پاسخ منتشرشده | دانلود فایل؛ پس از مخفی‌سازی سؤال یا پاسخ `404` |
 
 شیء سؤال شامل `id,slug,question,excerpt,category,published_at,is_featured,answer_count,has_official_answer,cover_image` است. تعداد پاسخ فقط موارد تأییدشده را حساب می‌کند. `cover_image` یک مسیر نسبی یا `null` است.
 
-`FAQAnswer` شامل `id,author_display_name,author_kind,is_official,body,moderation_status,attachments,vote_count,viewer_has_voted,viewer_is_author,created_at,updated_at` است. نقش و وضعیت از حساب و قواعد بک‌اند تعیین می‌شوند. هر پیوست شامل `id,file_name,mime_type,size,download_url` است. مسیر دانلود برای پاسخ منتشرنشده `null` است. JWT اختیاری برای فیلدهای مربوط به رأی‌دهنده و نویسنده استفاده می‌شود. متن پاسخ پس از حذف فاصله‌های ابتدا و انتها باید ۱ تا ۱۰٬۰۰۰ نویسه باشد. رأی به پاسخ خود با `403 self_vote` رد می‌شود. پست و پاسخ غیرعمومی در مسیرهای عمومی `404` دارند. عملیات مدیریتی در Django Admin اجرا می‌شود.
+`FAQAnswer` شامل `id,author_display_name,author_kind,is_official,body,moderation_status,attachments,vote_count,viewer_has_voted,viewer_is_author,created_at,updated_at` است. نقش و وضعیت از حساب و قواعد بک‌اند تعیین می‌شوند. هر پیوست شامل `id,file_name,mime_type,size,download_url` است. مسیر دانلود برای پاسخ منتشرنشده `null` است. وضعیت رأی از حساب یا کوکی مهمان خوانده می‌شود. متن پاسخ پس از حذف فاصله‌های ابتدا و انتها باید ۱ تا ۱۰٬۰۰۰ نویسه باشد. رأی حساب به پاسخ خودش با `403 self_vote` رد می‌شود. پست و پاسخ غیرعمومی در مسیرهای عمومی `404` دارند. عملیات مدیریتی در Django Admin اجرا می‌شود.
+
+خواندن پاسخ منتشرشده برای مهمان کوکی امضاشدهٔ `ticketing_faq_voter` را تنظیم می‌کند. مرورگر آن را به درخواست‌های FAQ اضافه می‌کند. برای تغییر رأی مهمان، `GET /auth/csrf/` مقدار `csrf_token` را برمی‌گرداند که باید در هدر `X-CSRFToken` فرستاده شود. رأی مهمان به هویت همان مرورگر و رأی کاربر واردشده به حساب او متصل است.
 
 ## اعلان، داشبورد و سلامت
 
