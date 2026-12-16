@@ -35,3 +35,8 @@ class LoginResultSerializer(SessionSerializer):
 
 class CSRFSerializer(serializers.Serializer):
     csrf_token = serializers.CharField()
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    new_password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)

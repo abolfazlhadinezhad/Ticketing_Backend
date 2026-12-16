@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework.permissions import BasePermission
 
 from .models import Role
@@ -16,3 +17,8 @@ class IsAdministrator(BasePermission):
     def has_permission(self, request, view):
         user = request.user
         return user.is_authenticated and user.is_active and user_capabilities(user)["can_view_admin_dashboard"]
+
+
+class CanReadApiSchema(IsAdministrator):
+    def has_permission(self, request, view):
+        return settings.DEBUG or super().has_permission(request, view)

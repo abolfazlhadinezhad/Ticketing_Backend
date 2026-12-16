@@ -12,9 +12,13 @@ from config.api_errors import ErrorSerializer, RequestError
 
 from .authentication import authenticate_credentials, issue_refresh
 from .identifiers import login_name_for
+from .passwords import change_password
 from .permissions import user_capabilities
 from .quotas import enforce_login_quota
-from .serializers import CSRFSerializer, LoginResultSerializer, LoginSerializer, SessionSerializer, UserSelfSerializer
+from .serializers import (
+    CSRFSerializer, LoginResultSerializer, LoginSerializer, PasswordChangeSerializer,
+    SessionSerializer, UserSelfSerializer,
+)
 from .sessions import revoke_refresh, rotate_refresh
 
 
@@ -132,4 +136,14 @@ class LogoutView(CookiePostView):
                    responses={204: None, 403: ErrorSerializer})
     def post(self, request):
         revoke_refresh(request.COOKIES.get(REFRESH_COOKIE))
+        return clear_session_response()
+
+
+class PasswordChangeView(CookiePostView):
+    @extend_schema(parameters=[CSRF_HEADER], request=PasswordChangeSerializer,
+                   responses={204: None, 400: ErrorSerializer, 401: ErrorSerializer, 403: ErrorSerializer})
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        change_password(request.user.pk, request.auth, **serializer.validated_data)
         return clear_session_response()

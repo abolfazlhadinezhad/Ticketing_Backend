@@ -121,9 +121,7 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "University Ticketing API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
-    "SERVE_PERMISSIONS": [
-        "rest_framework.permissions.AllowAny" if DEBUG else "apps.accounts.permissions.IsAdministrator"
-    ],
+    "SERVE_PERMISSIONS": ["apps.accounts.permissions.CanReadApiSchema"],
     "SERVE_AUTHENTICATION": [
         "rest_framework.authentication.SessionAuthentication",
         "apps.accounts.authentication.AccountJWTAuthentication",
