@@ -1,6 +1,6 @@
 # قرارداد REST API
 
-این سند طرح فاز صفر است. مخزن بک‌اند مالک قرارداد است و پس از پیاده‌سازی، OpenAPI تولیدشده از view و serializerهای DRF مرجع اجرایی خواهد بود. تغییر ناسازگار در نسخهٔ API جدید انجام می‌شود و تغییر قرارداد API همراه تست و راهنمای مهاجرت فرانت‌اند ثبت می‌شود.
+مخزن بک‌اند مالک قرارداد است و OpenAPI تولیدشده از view و serializerهای DRF مرجع اجرایی است. در فاز اول، مسیرهای احراز هویت، سلامت و مستندات اجرا شده‌اند. بخش‌های کاتالوگ، تیکت، FAQ، اعلان و آمار، قرارداد طراحی فازهای بعد هستند. تغییر ناسازگار در نسخهٔ API جدید انجام می‌شود و تغییر قرارداد همراه تست و راهنمای مهاجرت فرانت‌اند ثبت می‌شود.
 
 ## قواعد مشترک
 
@@ -36,7 +36,7 @@
 | `GET /auth/me/` | Bearer | `200` با `UserSelf` |
 | `POST /auth/password/change/` | Bearer، CSRF و `{current_password,new_password}` | `204`، افزایش `auth_version` برای ابطال توکن‌های قبلی، پاک‌کردن cookie و ورود دوباره |
 
-`UserSelf` شامل `id, display_name, role, capabilities` است. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` و `can_view_admin_dashboard` هستند و جای مجوز شیء را نمی‌گیرند. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
+`UserSelf` شامل `id, display_name, role, capabilities` است. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` و `can_view_admin_dashboard` هستند و جای مجوز شیء را نمی‌گیرند. مجوز پشتیبانی استاد پس از اضافه‌شدن عضویت تیمی در فاز کاتالوگ فعال می‌شود. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
 
 ## کاتالوگ مسیریابی
 
