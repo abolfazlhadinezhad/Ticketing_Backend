@@ -1,6 +1,6 @@
 # قرارداد REST API
 
-مخزن بک‌اند مالک قرارداد است و OpenAPI تولیدشده از view و serializerهای DRF مرجع اجرایی است. در فاز اول، مسیرهای احراز هویت، سلامت و مستندات اجرا شده‌اند. بخش‌های کاتالوگ، تیکت، FAQ، اعلان و آمار، قرارداد طراحی فازهای بعد هستند. تغییر ناسازگار در نسخهٔ API جدید انجام می‌شود و تغییر قرارداد همراه تست و راهنمای مهاجرت فرانت‌اند ثبت می‌شود.
+مخزن بک‌اند مالک قرارداد است و OpenAPI تولیدشده از view و serializerهای DRF مرجع اجرایی است. مسیرهای احراز هویت، سلامت، مستندات و FAQ پیاده‌سازی شده‌اند. بخش‌های کاتالوگ، تیکت، اعلان و آمار، قرارداد طراحی فازهای بعد هستند. تغییر ناسازگار در نسخهٔ API جدید انجام می‌شود و تغییر قرارداد همراه تست و راهنمای مهاجرت فرانت‌اند ثبت می‌شود.
 
 ## قواعد مشترک
 
@@ -99,15 +99,23 @@
 
 | روش و مسیر | ورودی | پاسخ و دسترسی |
 |---|---|---|
-| `GET /faq/posts/` | `q` روی سؤال و متن، `featured=true` برای carousel | فهرست صفحه‌دار `{slug,question,excerpt,published_at,answer_count,is_featured}`؛ برای featured ترتیب `featured_order` سپس تاریخ و شناسه |
-| `GET /faq/posts/{slug}/` | — | `200` فیلدهای فهرست به‌همراه `body,attachments`؛ فقط منتشرشده |
-| `GET /faq/posts/{slug}/answers/` | صفحه‌بندی | `200` فهرست `FAQAnswer`؛ پشتیبان ابتدا، سپس زمان و شناسه |
-| `POST /faq/posts/{slug}/answers/` | `{body}` یا multipart با `body` و فایل‌های `attachments` | `201 FAQAnswer`؛ دانشجو یا پشتیبان واردشده، انتشار مستقیم |
-| `PUT /faq/answers/{answer_id}/vote/` | JWT، بدون بدنه | `200 {viewer_has_voted:true,vote_count}`؛ تکرار درخواست رأی دوم ایجاد نمی‌کند |
-| `DELETE /faq/answers/{answer_id}/vote/` | JWT | `200 {viewer_has_voted:false,vote_count}`؛ حذف idempotent |
-| `GET /faq/attachments/{attachment_id}/download/` | — | stream برای فایلِ محتوای قابل مشاهده؛ پس از مخفی‌سازی منبع، `404` |
+| `GET /faq/categories/` | عمومی | آرایهٔ `{slug,name}` برای دسته‌های دارای سؤال منتشرشده |
+| `GET /faq/posts/` | `q` روی سؤال و متن، `category` با slug دسته، `featured` با مقدار true یا false، صفحه‌بندی | فهرست سؤال منتشرشده به ترتیب جدیدترین؛ در حالت منتخب ابتدا `featured_order` |
+| `GET /faq/posts/featured/` | همان فیلترها و صفحه‌بندی | معادل فهرست با `featured=true` |
+| `GET /faq/posts/{slug}/` | عمومی | فیلدهای فهرست به همراه `body` |
+| `GET /faq/posts/{slug}/answers/` | JWT اختیاری، صفحه‌بندی | پاسخ‌های تأییدشده؛ رسمی ابتدا، سپس رأی بیشتر و در تساوی پاسخ جدیدتر |
+| `POST /faq/posts/{slug}/answers/` | دانشجو یا پشتیبان؛ JSON با `{body}` یا multipart با `body` و فیلد تکرارشوندهٔ `attachments` | `201 FAQAnswer`؛ دانشجو `PENDING`، پشتیبان `APPROVED` |
+| `GET /faq/posts/{slug}/my-answers/` | JWT، صفحه‌بندی | پاسخ‌های منتشرنشدهٔ همان کاربر در همین سؤال، با وضعیت بررسی |
+| `GET /faq/answers/{id}/` | JWT اختیاری | یک پاسخ منتشرشده |
+| `PUT` یا `POST /faq/answers/{id}/vote/` | JWT، بدون بدنه | `200 {viewer_has_voted:true,vote_count}`؛ تکرار درخواست رأی دوم ایجاد نمی‌کند |
+| `DELETE /faq/answers/{id}/vote/` | JWT | `200 {viewer_has_voted:false,vote_count}`؛ حذف تکرارپذیر |
+| `GET /faq/upload-options/` | عمومی | `{max_bytes,max_files,extensions}` برای اعتبارسنجی اولیهٔ رابط |
+| `GET /faq/posts/{slug}/cover/` | عمومی | تصویر سؤال منتشرشده؛ بدون تصویر یا پس از لغو انتشار `404` |
+| `GET /faq/attachments/{id}/download/` | عمومی برای پاسخ منتشرشده | دانلود فایل؛ پس از مخفی‌سازی سؤال یا پاسخ `404` |
 
-`FAQAnswer` شامل `id,author_display_name,author_kind,body,attachments,vote_count,viewer_has_voted,created_at` است. `author_kind` مقدار `STUDENT` یا `SUPPORTER` دارد. `viewer_has_voted` برای مهمان false است. نوع نویسنده مبنای نشان پشتیبان در رابط است. متن پاسخ پس از trim باید ۱ تا ۱۰٬۰۰۰ کاراکتر باشد. ایجاد سؤال، انتشار، مدیریت پاسخ‌ها و فایل‌های FAQ از Django Admin انجام می‌شود.
+شیء سؤال شامل `id,slug,question,excerpt,category,published_at,is_featured,answer_count,has_official_answer,cover_image` است. تعداد پاسخ فقط موارد تأییدشده را حساب می‌کند. `cover_image` یک مسیر نسبی یا `null` است.
+
+`FAQAnswer` شامل `id,author_display_name,author_kind,is_official,body,moderation_status,attachments,vote_count,viewer_has_voted,viewer_is_author,created_at,updated_at` است. نقش و وضعیت از حساب و قواعد بک‌اند تعیین می‌شوند. هر پیوست شامل `id,file_name,mime_type,size,download_url` است. مسیر دانلود برای پاسخ منتشرنشده `null` است. JWT اختیاری برای فیلدهای مربوط به رأی‌دهنده و نویسنده استفاده می‌شود. متن پاسخ پس از حذف فاصله‌های ابتدا و انتها باید ۱ تا ۱۰٬۰۰۰ نویسه باشد. رأی به پاسخ خود با `403 self_vote` رد می‌شود. پست و پاسخ غیرعمومی در مسیرهای عمومی `404` دارند. عملیات مدیریتی در Django Admin اجرا می‌شود.
 
 ## اعلان، داشبورد و سلامت
 
