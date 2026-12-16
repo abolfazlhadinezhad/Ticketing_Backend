@@ -1,5 +1,7 @@
 from django.urls import path
 
+from .feedback import Feedback, Reopen
+
 from .api import (
     Assign, AvailableAssignees, ChangePriority, ChangeStatus, Details, Download,
     FilterOptions, History, MessageReads, Messages, Overview, TicketList, Transfer, UploadOptions,
@@ -20,5 +22,7 @@ urlpatterns = [
     path("<uuid:pk>/assignment/", Assign.as_view(), name="ticket-assignment"),
     path("<uuid:pk>/assignees/", AvailableAssignees.as_view(), name="ticket-assignees"),
     path("<uuid:pk>/transfer/", Transfer.as_view(), name="ticket-transfer"),
+    path("<uuid:pk>/feedback/", Feedback.as_view(), name="ticket-feedback"),
+    path("<uuid:pk>/reopen/", Reopen.as_view(), name="ticket-reopen"),
     path("<uuid:pk>/attachments/<uuid:attachment>/download/", Download.as_view(), name="ticket-download"),
 ]

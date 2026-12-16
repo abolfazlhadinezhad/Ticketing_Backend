@@ -47,7 +47,7 @@ class TicketDetail(TicketSummary):
     created_by_me = serializers.SerializerMethodField()
 
     class Meta(TicketSummary.Meta):
-        fields = (*TicketSummary.Meta.fields, "allowed_actions", "status_options", "created_by_me")
+        fields = (*TicketSummary.Meta.fields, "allowed_actions", "status_options", "created_by_me", "handling_cycle")
 
     def get_allowed_actions(self, ticket) -> list[str]:
         return workflow.allowed_actions(ticket, self.context["request"].user)

@@ -54,6 +54,7 @@ class Ticket(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     closed_at = models.DateTimeField(null=True, blank=True)
+    handling_cycle = models.PositiveSmallIntegerField(default=1)
 
     objects = TicketQuerySet.as_manager()
 
@@ -114,6 +115,7 @@ class TicketEvent(models.Model):
         STATUS_CHANGED = "STATUS_CHANGED", "Status changed"
         TRANSFERRED = "TRANSFERRED", "Transferred"
         CLOSED = "CLOSED", "Closed"
+        REOPENED = "REOPENED", "Reopened"
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="events")
@@ -139,3 +141,25 @@ class TicketAttachment(models.Model):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class TicketFeedback(models.Model):
+    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="feedback_entries")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="+")
+    team = models.ForeignKey("directory.SupportTeam", models.PROTECT)
+    supporter = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, null=True, blank=True, related_name="+")
+    cycle = models.PositiveSmallIntegerField()
+    rating = models.PositiveSmallIntegerField()
+    comment = models.TextField(blank=True)
+    tags = models.JSONField(default=list)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-cycle"]
+        constraints = [
+            models.UniqueConstraint(fields=["ticket", "cycle"], name="ticket_feedback_per_cycle"),
+            models.UniqueConstraint(fields=["ticket"], condition=models.Q(active=True), name="ticket_feedback_one_active"),
+            models.CheckConstraint(condition=models.Q(rating__gte=1, rating__lte=5), name="ticket_feedback_rating_range"),
+        ]

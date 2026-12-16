@@ -227,3 +227,29 @@ class TicketTests(APITestCase):
         self.assertIsNone(notes[0]["read_at"])
         self.as_user(self.owner)
         self.assertEqual(self.client.get(messages).data["results"][0]["read_at"], timestamp)
+
+    def test_feedback_attribution_and_limited_reopening_preserve_cycles(self):
+        from .models import TicketFeedback
+
+        ticket = self.create(assignee_id=self.supporter.id)
+        endpoint = lambda name: reverse("ticket-" + name, args=[ticket["id"]])
+        payload = {"rating": 5, "comment": "Resolved", "tags": ["ISSUE_RESOLVED"]}
+        self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 409)
+        self.client.post(endpoint("status"), {"status": "CLOSED"}, format="json")
+        self.as_user(self.supporter)
+        self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 403)
+        self.assertEqual(self.client.post(endpoint("reopen")).status_code, 403)
+        self.as_user(self.owner)
+        self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 201)
+        self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 200)
+        self.assertEqual(TicketFeedback.objects.get(ticket_id=ticket["id"]).supporter_id, self.supporter.id)
+        for _ in range(2):
+            self.assertEqual(self.client.post(endpoint("reopen")).status_code, 204)
+            self.assertEqual(self.client.get(endpoint("detail")).data["status"], "OPEN")
+            self.client.post(endpoint("status"), {"status": "CLOSED"}, format="json")
+        previous = self.client.get(endpoint("feedback")).data[0]
+        self.assertEqual(previous["cycle"], 1)
+        self.assertFalse(previous["active"])
+        self.assertEqual(self.client.post(endpoint("reopen")).status_code, 409)
+        self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 201)
+        self.assertEqual(TicketFeedback.objects.filter(ticket_id=ticket["id"], active=True).count(), 1)

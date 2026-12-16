@@ -41,6 +41,10 @@ def allowed_actions(ticket, user):
             actions.extend(["CHANGE_STATUS", "CHANGE_PRIORITY", "TRANSFER"])
         if admin:
             actions.append("ASSIGN")
+    elif owner and user.role == Role.STUDENT:
+        actions.append("FEEDBACK")
+        if ticket.handling_cycle < 3:
+            actions.append("REOPEN")
     return actions
 
 
@@ -123,7 +127,7 @@ def apply_status(ticket, actor, status, *, notify=None):
     data = {"from": previous, "to": status}
     record(ticket, actor, TicketEvent.Kind.STATUS_CHANGED, data, notify=notify)
     if status == Status.CLOSED:
-        record(ticket, actor, TicketEvent.Kind.CLOSED, route_snapshot(ticket))
+        record(ticket, actor, TicketEvent.Kind.CLOSED, {**route_snapshot(ticket), "cycle": ticket.handling_cycle})
 
 
 def add_message(ticket, actor, body, *, initial=False, internal=False):
