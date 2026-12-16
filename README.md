@@ -12,10 +12,11 @@ git clone https://github.com/abolfazlhadinezhad/Ticketing_frontend.git Ticketing
 Set-Location Ticketing-Backend
 ```
 
-از ریشهٔ بک‌اند، برای اولین اجرا `.env.example` را به `.env` کپی کنید و برای `POSTGRES_PASSWORD`، `DJANGO_SECRET_KEY` و `DJANGO_JWT_SECRET` مقدار تصادفی و مستقل قرار دهید. تنظیمات نمونه برای HTTP محلی است. برای استفاده روی دامنهٔ واقعی، حالت debug را خاموش کنید، HTTPS و cookie امن را فعال کنید و host و origin مورداعتماد را مطابق پروکسی استقرار تعیین کنید.
+از ریشهٔ بک‌اند، برای اولین اجرا `.env.example` را به `.env` کپی کنید و برای `POSTGRES_PASSWORD`، `DJANGO_SECRET_KEY` و `DJANGO_JWT_SECRET` مقدار تصادفی و مستقل قرار دهید. برای تولید مسیر خصوصی مدیریت، اسکریپت زیر را اجرا کنید. تنظیمات نمونه برای HTTP محلی است. برای استفاده روی دامنهٔ واقعی، حالت debug را خاموش کنید، HTTPS و cookie امن را فعال کنید و host و origin مورداعتماد را مطابق پروکسی استقرار تعیین کنید.
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+python scripts/configure_admin_entry.py
 docker compose up --build -d --wait
 docker compose ps --all
 ```
@@ -24,13 +25,14 @@ Compose پس از آماده‌شدن PostgreSQL، migrationها را با سر�
 
 | آدرس از origin محلی `http://127.0.0.1:8080` | کاربرد |
 |---|---|
-| `/` و `/login` | صفحهٔ عمومی و ورود |
-| `/admin/` | Django Admin، با ورود مستقل مدیر |
+| `/` و `/login` | صفحهٔ عمومی و ورود دانشجو و پشتیبان |
+| `/app/admin/analytics` | پنل اختصاصی React پس از احراز هویت مدیر |
+| `/admin/` | Django Admin پس از ورود خصوصی مدیر |
 | `/api/v1/health/` | وضعیت اتصال PostgreSQL |
 | `/api/v1/docs/` | Swagger |
 | `/api/v1/schema/` | OpenAPI |
 
-Swagger و schema در حالت توسعه باز هستند. با `DJANGO_DEBUG=0` برای نمایش Swagger، ابتدا با حساب مدیر وارد Django Admin شوید. اجرای دوبارهٔ `docker compose up --build -d --wait`، طرح جدید را اعمال می‌کند و volumeها را حفظ می‌کند.
+Swagger و schema در حالت توسعه باز هستند. با `DJANGO_DEBUG=0` ابتدا ورود خصوصی مدیر را انجام دهید. اجرای دوبارهٔ `docker compose up --build -d --wait`، طرح جدید را اعمال می‌کند و volumeها را حفظ می‌کند. مسیر ورود مدیر و روش چرخش آن در [راهنمای احراز هویت](docs/authentication.md) توضیح داده شده است.
 
 ## مدیر و حساب‌های آزمایشی
 

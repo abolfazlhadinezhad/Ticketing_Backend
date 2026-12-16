@@ -30,19 +30,19 @@
 | روش و مسیر | ورودی | خروجی و شرایط |
 |---|---|---|
 | `GET /auth/csrf/` | — | `200 {csrf_token}` و cookie مربوط به CSRF |
-| `POST /auth/login/` | یکی از سه قالب ورود زیر، بر اساس `login_type` | `200 {access, expires_in, user, csrf_token}` و cookie refresh؛ CSRF پس از ورود چرخانده می‌شود |
+| `POST /auth/login/` | یکی از دو قالب ورود عمومی زیر، بر اساس `login_type` | `200 {access, expires_in, user, csrf_token}` و cookie refresh؛ CSRF پس از ورود چرخانده می‌شود |
 | `POST /auth/refresh/` | cookie refresh، هدر CSRF و بدنهٔ خالی | `200 {access, expires_in, user}` و cookie refresh جدید؛ refresh قدیمیِ ردشده cookie جاری را بازنویسی نمی‌کند |
 | `POST /auth/logout/` | cookie در صورت وجود و هدر CSRF | `204`، ابطال refresh موجود و پاک‌کردن cookie؛ access صادرشده تا انقضا معتبر است مگر نسخهٔ احراز هویت یا وضعیت حساب عوض شده باشد |
 | `GET /auth/me/` | Bearer | `200` با `UserSelf` |
+| `GET /auth/admin-access/` | Bearer مدیر و نشست معتبر متصل | `204` برای مدیر؛ `401` برای توکن نامعتبر و `403` برای نقش غیرمدیر |
 | `POST /auth/password/change/` | Bearer، CSRF و `{current_password,new_password}` | `204`، افزایش `auth_version` برای ابطال توکن‌های قبلی، پاک‌کردن cookie و ورود دوباره |
 
 | `login_type` | بدنهٔ درخواست | شرط ورود |
 |---|---|---|
 | `STUDENT` | `{login_type, student_id, password}` | شمارهٔ رشته‌ای ۱۰ رقمی در فهرست مجاز دانشجویان |
 | `SUPPORTER` | `{login_type, supporter_code, password}` | شناسهٔ رشته‌ای ثبت‌شده در پروفایل پشتیبان |
-| `ADMIN` | `{login_type, username, password}` | نام کاربری مستقل حساب مدیر |
 
-رمز اولیهٔ دانشجو و پشتیبان در import از کد ملی ساخته و هش می‌شود. رمز مدیر هنگام ایجاد حساب تعیین می‌شود. ارسال فیلد شناسهٔ نقش دیگر یا فرستادن قالب عمومی قبلی با `400 validation_error` رد می‌شود.
+رمز اولیهٔ دانشجو و پشتیبان در import از کد ملی ساخته و هش می‌شود. رمز مدیر هنگام ایجاد حساب تعیین می‌شود و برای ورود از فرم خصوصی سمت سرور استفاده می‌کند. درخواست نقش مدیر یا فیلد شناسهٔ نقش دیگر روی API عمومی با `400 validation_error` رد می‌شود. فرم خصوصی در OpenAPI منتشر نمی‌شود. پس از موفقیت، با همان سازوکار JWT، access از طریق refresh نشست فعال به React می‌رسد.
 
 `UserSelf` شامل `id, display_name, role, capabilities` است. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` و `can_view_admin_dashboard` هستند و جای مجوز شیء را نمی‌گیرند. عملیات پشتیبان روی تیم و بخش در فاز کاتالوگ به تخصیص و مجوز همان محدوده وابسته است. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
 
