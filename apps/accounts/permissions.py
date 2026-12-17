@@ -4,9 +4,13 @@ from rest_framework.permissions import BasePermission
 from .models import Role
 
 
+def can_create_ticket(user):
+    return user.role == Role.STUDENT
+
+
 def user_capabilities(user):
     return {
-        "can_create_ticket": user.role in {Role.STUDENT, Role.SUPPORTER},
+        "can_create_ticket": can_create_ticket(user),
         "can_support_tickets": user.role in {Role.SUPPORTER, Role.ADMIN},
         "can_post_faq_answer": user.role in {Role.STUDENT, Role.SUPPORTER},
         "can_view_admin_dashboard": user.role == Role.ADMIN and user.is_staff,

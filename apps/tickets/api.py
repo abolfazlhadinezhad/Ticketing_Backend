@@ -10,6 +10,7 @@ from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from apps.accounts.models import Role
+from apps.accounts.permissions import can_create_ticket
 from apps.audit.service import log_operation
 from apps.directory.api import LabelSerializer, PersonSerializer, RouteInput
 from apps.directory.routing import active_memberships
@@ -235,9 +236,9 @@ class TicketList(generics.ListCreateAPIView):
             return queryset.order_by(ordering.replace("priority", "priority_rank"), "-updated_at", "id")
         return queryset.order_by(ordering, "id")
 
-    @extend_schema(request=multipart_schema(TicketInput), responses={201: TicketDetail})
+    @extend_schema(request=multipart_schema(TicketInput), responses={201: TicketDetail, 403: ErrorSerializer})
     def post(self, request, *args, **kwargs):
-        if request.user.role not in {Role.STUDENT, Role.SUPPORTER}:
+        if not can_create_ticket(request.user):
             raise PermissionDenied()
         data = TicketInput(data=request.data)
         data.is_valid(raise_exception=True)

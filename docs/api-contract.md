@@ -62,7 +62,7 @@
 | روش و مسیر | ورودی و فیلتر | پاسخ موفق |
 |---|---|---|
 | `GET /tickets/` | `scope`، `status`، `closed`، `priority`، شناسهٔ سامانه، بخش، زیربخش، تیم و مسئول، `date_from,date_to`، `q` روی عنوان و شماره. `ordering` زمان ایجاد، تغییر یا اولویت را می‌پذیرد. | `200`، فهرست صفحه‌دار `TicketSummary`؛ پیش‌فرض ترتیب `-updated_at` |
-| `POST /tickets/` | دانشجو یا پشتیبان. `system_id,section_id,subject,body` الزامی‌اند. `subsection_id,assignee_id,priority` اختیاری‌اند. JSON برای متن یا multipart با کلید تکرارشوندهٔ `attachments`. | `201 TicketDetail`؛ درخواست‌کننده از JWT و تیم از مسیر تعیین می‌شود |
+| `POST /tickets/` | فقط دانشجو. `system_id,section_id,subject,body` الزامی‌اند. `subsection_id,assignee_id,priority` اختیاری‌اند. JSON برای متن یا multipart با کلید تکرارشوندهٔ `attachments`. | `201 TicketDetail`؛ درخواست‌کننده از JWT و تیم از مسیر تعیین می‌شود. نقش‌های دیگر `403` می‌گیرند. |
 | `GET /tickets/overview/` | — | شمارش تیکت‌های قابل دسترسی برای نمای کلی |
 | `GET /tickets/filter-options/` | — | گزینه‌های فیلتر استخراج‌شده از تیکت‌های قابل دسترسی |
 | `GET /tickets/upload-options/` | — | حداکثر تعداد فایل و سقف بایت هر پسوند |

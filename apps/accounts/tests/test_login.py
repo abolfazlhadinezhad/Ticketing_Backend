@@ -62,7 +62,7 @@ class LoginTests(APITestCase):
         self.assertEqual(response.data["user"]["role"], Role.SUPPORTER)
         self.assertEqual((response.data["user"]["first_name"], response.data["user"]["last_name"]), ("Test", "Supporter"))
         self.assertTrue(response.data["user"]["capabilities"]["can_support_tickets"])
-        self.assertTrue(response.data["user"]["capabilities"]["can_create_ticket"])
+        self.assertFalse(response.data["user"]["capabilities"]["can_create_ticket"])
 
     def test_supporter_without_an_allowlisted_profile_is_rejected(self):
         User.objects.create_user("unlisted", "Unlisted", self.initial_password, role=Role.SUPPORTER)

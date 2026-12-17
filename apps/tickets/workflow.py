@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.models import Role
+from apps.accounts.permissions import can_create_ticket
 from apps.directory.routing import active_memberships, resolve_assignment, validate_route
 from apps.notifications.service import notify_event
 from config.api_errors import RequestError
@@ -74,7 +75,7 @@ def determine_destination(data):
 
 
 def initial_ticket(actor, data):
-    if actor.role not in {Role.STUDENT, Role.SUPPORTER}:
+    if not can_create_ticket(actor):
         raise PermissionDenied()
     section, subsection, team, assignee = determine_destination(data)
     ticket = Ticket.objects.create(

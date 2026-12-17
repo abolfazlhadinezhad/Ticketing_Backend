@@ -84,11 +84,11 @@ OPERATIONS = {
     ),
     "POST /tickets/": (
         "Create a ticket",
-        "Students and supporters can create tickets. Send `system_id`, `section_id`, `subject`, and "
+        "Only students can create tickets. Send `system_id`, `section_id`, `subject`, and "
         "`body`. `subsection_id`, `assignee_id`, and `priority` are optional. Omitting an individual "
         "assignee routes the request to the team, and priority defaults to `NORMAL`. Upload files as "
         "repeated `attachments` fields in `multipart/form-data`. Returns `201` with the new ticket. "
-        "An invalid route or upload returns `400`.",
+        "An invalid route or upload returns `400`. Other authenticated roles receive `403`.",
     ),
     "GET /tickets/{}/": (
         "Get ticket details",

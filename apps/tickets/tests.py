@@ -14,7 +14,7 @@ from apps.accounts.tests.test_admin_entry import enter_admin
 from apps.directory.models import Section, Subsection, SupportAssignment, SupportTeam, TeamMembership, UniversitySystem
 from apps.notifications.models import Notification
 
-from .models import MessageRead, TicketAttachment, TicketEvent, TicketMessage
+from .models import MessageRead, Ticket, TicketAttachment, TicketEvent, TicketMessage
 
 
 class TicketTests(APITestCase):
@@ -79,6 +79,22 @@ class TicketTests(APITestCase):
         result = self.client.get(self.list_url, {"page_size": 1, "ordering": "-priority"})
         self.assertEqual(result.data["results"][0]["id"], ticket["id"])
         self.assertIsNotNone(result.data["next"])
+
+    def test_only_students_can_create_tickets_and_supporters_keep_existing_requests(self):
+        previous = Ticket.objects.create(
+            created_by=self.supporter, subject="Earlier request", section=self.section, assigned_team=self.team,
+        )
+        request = {**self.route, "subject": "New request", "body": "Request details"}
+        for user in (self.supporter, self.admin):
+            self.as_user(user)
+            response = self.client.post(self.list_url, request, format="json")
+            self.assertEqual(response.status_code, 403, response.data)
+        self.assertEqual(Ticket.objects.count(), 1)
+        self.as_user(self.supporter)
+        mine = self.client.get(self.list_url, {"scope": "mine"}).data["results"]
+        self.assertEqual([row["id"] for row in mine], [str(previous.pk)])
+        self.create()
+        self.assertEqual(Ticket.objects.count(), 2)
 
     def test_individual_scope_and_disabled_membership(self):
         ticket = self.create(assignee_id=self.supporter.id)
