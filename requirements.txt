@@ -1,4 +1,5 @@
 Django==5.2.20
+django-daisy==2.2.1
 djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1
 drf-spectacular==0.30.0

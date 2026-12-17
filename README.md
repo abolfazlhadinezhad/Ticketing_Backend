@@ -34,7 +34,7 @@ Compose پس از آماده‌شدن PostgreSQL، migrationها را با سر�
 | `/` و `/login` | صفحهٔ عمومی و ورود دانشجو و پشتیبان |
 | `/app/admin/analytics` | پنل اختصاصی React پس از احراز هویت مدیر |
 | `/app/tickets` و `/app/notifications` | صندوق تیکت‌ها و اعلان‌ها پس از ورود |
-| `/admin/` | Django Admin پس از ورود خصوصی مدیر |
+| `/admin/` | Django Admin با پوستهٔ Django Daisy و امکان انتخاب حالت روشن یا تیره، پس از ورود خصوصی مدیر |
 | `/api/v1/health/` | وضعیت اتصال PostgreSQL |
 | `/api/v1/docs/` | Swagger |
 | `/api/v1/schema/` | OpenAPI |

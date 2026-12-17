@@ -1,0 +1,8 @@
+#sidebar > a:first-of-type {
+    padding-inline: 1rem;
+    font-weight: 700;
+}
+
+.dashboard-chart-column {
+    min-inline-size: 5rem;
+}

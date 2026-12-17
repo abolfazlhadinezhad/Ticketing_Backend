@@ -37,12 +37,15 @@ if TRUST_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
+    "django_daisy",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
+    "django.forms",
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
@@ -55,6 +58,7 @@ INSTALLED_APPS = [
     "apps.audit",
 ]
 AUTH_USER_MODEL = "accounts.User"
+DEFAULT_ADMIN_SITE_CLASS = "config.admin_site.TicketingAdminSite"
 
 MIDDLEWARE = [
     "apps.accounts.admin_entry.MaskAdminEntry",
@@ -122,13 +126,32 @@ TIME_ZONE = "UTC"
 USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+DAISY_SETTINGS = {
+    "SITE_TITLE": "مدیریت پشتیبانی",
+    "SITE_HEADER": "سامانهٔ پشتیبانی دانشگاه",
+    "SITE_LOGO": "",
+    "DEFAULT_THEME": "light",
+    "DEFAULT_THEME_DARK": "dark",
+    "THEME_LIST": [{"name": "روشن", "value": "light"}, {"name": "تیره", "value": "dark"}],
+    "EXTRA_STYLES": [f"{STATIC_URL}accounts/admin-theme.css"],
+    "DONT_SUPPORT_ME": True,
+    "X_FRAME_OPTIONS": "DENY",
+    "APPS_REORDER": {
+        "tickets": {"name": "تیکت‌ها", "icon": "fa-solid fa-ticket", "priority": 60},
+        "faq": {"name": "پایگاه دانش", "icon": "fa-solid fa-book-open", "priority": 50},
+        "directory": {"name": "ساختار پشتیبانی", "icon": "fa-solid fa-sitemap", "priority": 40},
+        "accounts": {"name": "حساب‌ها", "icon": "fa-solid fa-users", "priority": 30},
+        "notifications": {"name": "اعلان‌ها", "icon": "fa-solid fa-bell", "priority": 20},
+        "audit": {"name": "گزارش عملیات", "icon": "fa-solid fa-clipboard-list", "priority": 10},
+    },
+}
 MEDIA_ROOT = BASE_DIR / "media"
 FAQ_MAX_ATTACHMENT_BYTES = int(os.getenv("FAQ_MAX_ATTACHMENT_BYTES", "10485760"))
 FAQ_MAX_ATTACHMENTS = int(os.getenv("FAQ_MAX_ATTACHMENTS", "4"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    "staticfiles": {"BACKEND": "config.staticfiles.TicketingStaticFilesStorage"},
 }
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.authentication.AccountJWTAuthentication"],
