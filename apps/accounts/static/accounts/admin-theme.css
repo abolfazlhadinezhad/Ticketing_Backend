@@ -1,3 +1,10 @@
+@import url("admin-font.css");
+
+body.font-vazir,
+body.font-cantarell {
+    font-family: "Yekan Bakh FaNum", Tahoma, sans-serif;
+}
+
 #sidebar > a:first-of-type {
     padding-inline: 1rem;
     font-weight: 700;

@@ -1,16 +1,4 @@
-@font-face {
-  font-family: "Yekan Bakh FaNum";
-  src: url("/fonts/Yekan%20Bakh%20FaNum/Yekan%20Bakh%20FaNum%2004%20Regular.ttf") format("truetype");
-  font-display: swap;
-  font-weight: 400;
-}
-
-@font-face {
-  font-family: "Yekan Bakh FaNum";
-  src: url("/fonts/Yekan%20Bakh%20FaNum/Yekan%20Bakh%20FaNum%2006%20Bold.ttf") format("truetype");
-  font-display: swap;
-  font-weight: 700;
-}
+@import url("admin-font.css");
 
 :root {
   font-family: "Yekan Bakh FaNum", Tahoma, sans-serif;
