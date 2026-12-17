@@ -41,6 +41,24 @@ Compose پس از آماده‌شدن PostgreSQL، migrationها را با سر�
 
 Swagger و schema در حالت توسعه باز هستند. با `DJANGO_DEBUG=0` ابتدا ورود خصوصی مدیر را انجام دهید. اجرای دوبارهٔ `docker compose up --build -d --wait`، طرح جدید را اعمال می‌کند و volumeها را حفظ می‌کند. مسیر ورود مدیر و روش چرخش آن در [راهنمای احراز هویت](docs/authentication.md) توضیح داده شده است.
 
+### دستورهای روزمره با Make
+
+بعد از تنظیم `.env`، اگر GNU Make نصب است، این دستورها را از پوشهٔ بک‌اند اجرا کنید. از پوشهٔ والد هم می‌توانید از `make -C Ticketing-Backend up` استفاده کنید.
+
+```powershell
+make help
+make up
+make ps
+make logs SERVICE=backend TAIL=50
+make check
+make test ARGS=apps.tickets
+make down
+```
+
+`make up` ایمیج‌ها را می‌سازد و تا آماده‌شدن سرویس‌ها منتظر می‌ماند. برای اعمال تغییرات کد یا تنظیمات دوباره همین دستور را اجرا کنید. `make stop` کانتینرها را متوقف می‌کند و `make down` کانتینرها و شبکه را حذف می‌کند. هر دو داده‌های دیتابیس و فایل‌های بارگذاری‌شده را حفظ می‌کنند.
+
+وقتی بک‌اند در حال اجراست، `make superuser` مدیر می‌سازد، `make seed-faq` پایگاه دانش را مقداردهی می‌کند و `make manage ARGS=showmigrations` وضعیت migrationها را نشان می‌دهد. برای ساخت حساب‌ها و داده‌های دمو از `make seed-demo` در حالت `DJANGO_DEBUG=1` استفاده کنید.
+
 ## مدیر و حساب‌های آزمایشی
 
 ```powershell
