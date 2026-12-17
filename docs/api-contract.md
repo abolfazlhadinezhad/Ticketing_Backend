@@ -44,7 +44,7 @@
 
 رمز اولیهٔ دانشجو و پشتیبان در import از کد ملی ساخته و هش می‌شود. رمز مدیر هنگام ایجاد حساب تعیین می‌شود و برای ورود از فرم خصوصی سمت سرور استفاده می‌کند. درخواست نقش مدیر یا فیلد شناسهٔ نقش دیگر روی API عمومی با `400 validation_error` رد می‌شود. فرم خصوصی در OpenAPI منتشر نمی‌شود. پس از موفقیت، با همان سازوکار JWT، access از طریق refresh نشست فعال به React می‌رسد.
 
-`UserSelf` شامل `id, display_name, role, capabilities` است. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` و `can_view_admin_dashboard` هستند و جای مجوز شیء را نمی‌گیرند. عملیات پشتیبان روی تیم و بخش در فاز کاتالوگ به تخصیص و مجوز همان محدوده وابسته است. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
+`UserSelf` شامل `id, display_name, first_name, last_name, role, capabilities` است. برای حساب قدیمی با اطلاعات ناقص، نام یا نام خانوادگی می‌تواند خالی باشد. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` و `can_view_admin_dashboard` هستند و جای مجوز شیء را نمی‌گیرند. عملیات پشتیبان روی تیم و بخش در فاز کاتالوگ به تخصیص و مجوز همان محدوده وابسته است. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
 
 ## کاتالوگ مسیریابی
 
@@ -62,7 +62,7 @@
 | روش و مسیر | ورودی و فیلتر | پاسخ موفق |
 |---|---|---|
 | `GET /tickets/` | `scope`، `status`، `closed`، `priority`، شناسهٔ سامانه، بخش، زیربخش، تیم و مسئول، `date_from,date_to`، `q` روی عنوان و شماره. `ordering` زمان ایجاد، تغییر یا اولویت را می‌پذیرد. | `200`، فهرست صفحه‌دار `TicketSummary`؛ پیش‌فرض ترتیب `-updated_at` |
-| `POST /tickets/` | `system_id,section_id,subject,body` الزامی‌اند. `subsection_id,assignee_id,priority` اختیاری‌اند. JSON برای متن یا multipart با کلید تکرارشوندهٔ `attachments`. | `201 TicketDetail`؛ درخواست‌کننده از JWT و تیم از مسیر تعیین می‌شود |
+| `POST /tickets/` | دانشجو یا پشتیبان. `system_id,section_id,subject,body` الزامی‌اند. `subsection_id,assignee_id,priority` اختیاری‌اند. JSON برای متن یا multipart با کلید تکرارشوندهٔ `attachments`. | `201 TicketDetail`؛ درخواست‌کننده از JWT و تیم از مسیر تعیین می‌شود |
 | `GET /tickets/overview/` | — | شمارش تیکت‌های قابل دسترسی برای نمای کلی |
 | `GET /tickets/filter-options/` | — | گزینه‌های فیلتر استخراج‌شده از تیکت‌های قابل دسترسی |
 | `GET /tickets/upload-options/` | — | حداکثر تعداد فایل و سقف بایت هر پسوند |

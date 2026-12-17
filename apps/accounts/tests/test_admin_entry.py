@@ -30,8 +30,8 @@ class AdminEntryTests(APITestCase):
     def setUpTestData(cls):
         cls.password = "separate-auth-test-password"
         User.objects.create_superuser("private-admin", "Administrator", cls.password)
-        provision_academic_account(Role.SUPPORTER, "ONLY-SUPPORT", "Supporter", cls.password)
-        provision_academic_account(Role.STUDENT, str(12).zfill(10), "Student", cls.password)
+        provision_academic_account(Role.SUPPORTER, "ONLY-SUPPORT", "Test", "Supporter", cls.password)
+        provision_academic_account(Role.STUDENT, str(12).zfill(10), "Test", "Student", cls.password)
 
     def setUp(self):
         self.entry = "/" + token_urlsafe(32)

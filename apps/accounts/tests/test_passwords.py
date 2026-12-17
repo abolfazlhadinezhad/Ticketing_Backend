@@ -14,7 +14,7 @@ class PasswordAndRoleTests(APITestCase):
     def setUpTestData(cls):
         cls.initial = str(4).zfill(10)
         cls.new_password = "new-phrase-for-tests-80!"
-        provision_academic_account(Role.SUPPORTER, "TEST-02", "Supporter", cls.initial)
+        provision_academic_account(Role.SUPPORTER, "TEST-02", "Test", "Supporter", cls.initial)
         User.objects.create_superuser("test-admin", "Administrator", cls.new_password)
 
     def setUp(self):

@@ -6,6 +6,7 @@ from django.contrib.auth.forms import BaseUserCreationForm, UserChangeForm
 from apps.audit.service import AuditedAdmin
 
 from .models import Role, StudentProfile, SupporterProfile, User
+from .provisioning import academic_name
 
 
 class AdminCreationForm(BaseUserCreationForm):
@@ -26,6 +27,9 @@ class AccountChangeForm(UserChangeForm):
         role = data.get("role", self.instance.role)
         if data.get("is_superuser") and role != Role.ADMIN:
             self.add_error("is_superuser", "Only administrators can have superuser privileges.")
+        if role in {Role.STUDENT, Role.SUPPORTER}:
+            first_name, last_name = academic_name(data.get("first_name", ""), data.get("last_name", ""))
+            self.instance.display_name = f"{first_name} {last_name}"
         return data
 
 
@@ -35,12 +39,12 @@ class UserAdmin(AuditedAdmin, DjangoUserAdmin):
     form = AccountChangeForm
     list_display = ("login_name", "display_name", "role", "is_active")
     list_filter = ("role", "is_active", "is_superuser")
-    search_fields = ("login_name", "display_name")
+    search_fields = ("login_name", "display_name", "first_name", "last_name")
     ordering = ("login_name",)
     readonly_fields = ("last_login", "date_joined", "is_staff")
     fieldsets = (
         (None, {"fields": ("login_name", "password")}),
-        ("Identity", {"fields": ("display_name", "role", "is_active", "is_staff")}),
+        ("Identity", {"fields": ("first_name", "last_name", "display_name", "role", "is_active", "is_staff")}),
         ("Permissions", {"fields": ("is_superuser", "groups", "user_permissions")}),
         ("Dates", {"fields": ("last_login", "date_joined")}),
     )
@@ -53,7 +57,7 @@ class UserAdmin(AuditedAdmin, DjangoUserAdmin):
         if obj:
             fields += ("login_name", "role")
             if obj.role != Role.ADMIN:
-                fields += ("is_superuser",)
+                fields += ("is_superuser", "display_name")
         return fields
 
     def has_add_permission(self, request):

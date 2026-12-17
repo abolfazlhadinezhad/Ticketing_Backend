@@ -18,9 +18,9 @@ class LoginTests(APITestCase):
     def setUpTestData(cls):
         cls.initial_password = str(9).zfill(10)
         cls.student_number = str(1234).zfill(10)
-        provision_academic_account(Role.STUDENT, cls.student_number, "Test Student", cls.initial_password)
-        provision_academic_account(Role.SUPPORTER, "00-AB", "Test Supporter", cls.initial_password)
-        provision_academic_account(Role.SUPPORTER, "test-support", "Test Support", "test-support-password")
+        provision_academic_account(Role.STUDENT, cls.student_number, "Test", "Student", cls.initial_password)
+        provision_academic_account(Role.SUPPORTER, "00-AB", "Test", "Supporter", cls.initial_password)
+        provision_academic_account(Role.SUPPORTER, "test-support", "Test", "Support", "test-support-password")
         # The same identifier can exist in the admin and supporter realms.
         User.objects.create_superuser("test-support", "Test Admin", "test-admin-password")
 
@@ -51,6 +51,7 @@ class LoginTests(APITestCase):
         current = self.client.get(AUTH + "me/", HTTP_AUTHORIZATION="Bearer " + response.data["access"])
         self.assertEqual(current.status_code, 200, current.data)
         self.assertEqual(current.data["role"], Role.STUDENT)
+        self.assertEqual((current.data["first_name"], current.data["last_name"]), ("Test", "Student"))
         self.assertTrue(current.data["capabilities"]["can_create_ticket"])
         self.assertFalse(current.data["capabilities"]["can_view_admin_dashboard"])
         self.assertNotIn("login_name", current.data)
@@ -59,6 +60,7 @@ class LoginTests(APITestCase):
         response = self.login(Role.SUPPORTER, "۰۰-ab")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["user"]["role"], Role.SUPPORTER)
+        self.assertEqual((response.data["user"]["first_name"], response.data["user"]["last_name"]), ("Test", "Supporter"))
         self.assertTrue(response.data["user"]["capabilities"]["can_support_tickets"])
         self.assertTrue(response.data["user"]["capabilities"]["can_create_ticket"])
 

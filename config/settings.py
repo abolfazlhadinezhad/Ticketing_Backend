@@ -146,6 +146,14 @@ SIMPLE_JWT = {
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "University Ticketing API",
+    "DESCRIPTION": (
+        "Interactive documentation for the university ticketing system. To try the API without signing in, "
+        "run `GET /api/v1/health/` or `GET /api/v1/faq/posts/featured/`.\n\n"
+        "For protected endpoints, enter a JWT access token under **Authorize**. "
+        "Cookie-based requests may also require the `X-CSRFToken` header.\n\n"
+        "Paginated responses return records in `results`, the total in `count`, and page links in "
+        "`next` and `previous`. Use `multipart/form-data` to upload attachments."
+    ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVE_PERMISSIONS": ["apps.accounts.permissions.CanReadApiSchema"],
@@ -155,6 +163,10 @@ SPECTACULAR_SETTINGS = {
     ],
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "config.schema_docs.document_operations",
+    ],
     "ENUM_NAME_OVERRIDES": {
         "AccountRole": "apps.accounts.models.Role",
         "TicketPriority": "apps.tickets.models.Priority",

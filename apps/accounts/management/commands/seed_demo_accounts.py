@@ -28,11 +28,11 @@ class Command(BaseCommand):
             raise CommandError(" ".join(error.messages)) from None
 
         student_number = str(1).zfill(10)
-        provision_academic_account(Role.STUDENT, student_number, "دانشجوی آزمایشی", password)
+        provision_academic_account(Role.STUDENT, student_number, "آرمان", "رضایی", password)
         if options["include_extra_student"]:
-            provision_academic_account(Role.STUDENT, str(2).zfill(10), "دانشجوی دوم آزمایشی", password)
-        provision_academic_account(Role.SUPPORTER, "DEMO-IT", "پشتیبان آزمایشی فناوری اطلاعات", password)
-        provision_academic_account(Role.SUPPORTER, "DEMO-EDU", "پشتیبان آزمایشی آموزش", password)
+            provision_academic_account(Role.STUDENT, str(2).zfill(10), "مریم", "احمدی", password)
+        provision_academic_account(Role.SUPPORTER, "DEMO-IT", "سینا", "کریمی", password)
+        provision_academic_account(Role.SUPPORTER, "DEMO-EDU", "نرگس", "محمدی", password)
         admin = User.objects.filter(login_name="demo-admin").first()
         if admin is None:
             User.objects.create_superuser("demo-admin", "مدیر آزمایشی سامانه", password)

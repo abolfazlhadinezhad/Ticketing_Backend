@@ -34,6 +34,8 @@ def user_data(user):
     return UserSelfSerializer({
         "id": user.pk,
         "display_name": user.display_name,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
         "role": user.role,
         "capabilities": user_capabilities(user),
     }).data

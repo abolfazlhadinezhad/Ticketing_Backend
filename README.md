@@ -79,7 +79,7 @@ docker compose exec backend python manage.py seed_demo_data
 
 ## ورود فهرست مجاز دانشگاه
 
-فایل CSV را خارج از هر دو مخزن نگه دارید. ستون‌های الزامی دانشجو `student_id,national_id` و ستون‌های الزامی پشتیبان `supporter_code,national_id,full_name` هستند. ابتدا dry run بگیرید. [قالب CSV و ستون‌های اختیاری](docs/seed-and-import.md#واردکردن-csv)
+فایل CSV را خارج از هر دو مخزن نگه دارید. برای دانشجو `student_id`، برای پشتیبان `supporter_code` و برای هر دو `national_id` و نام و نام خانوادگی را وارد کنید. قالب پیشنهادی نام `first_name,last_name` است. ابتدا dry run بگیرید. [قالب CSV و ستون‌های اختیاری](docs/seed-and-import.md#واردکردن-csv)
 
 ```powershell
 $rosterPath = (Resolve-Path 'PATH_TO_PRIVATE_ROSTER.csv').Path

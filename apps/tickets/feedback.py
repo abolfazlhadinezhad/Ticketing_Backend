@@ -14,10 +14,10 @@ from .workflow import record
 
 
 TAGS = {
-    "FAST_RESPONSE": "پاسخ‌گویی سریع بود", "SLOW_RESPONSE": "پاسخ‌گویی با تأخیر بود",
-    "ACCURATE_RESPONSE": "پاسخ دقیق بود", "INCOMPLETE_RESPONSE": "پاسخ ناقص بود",
-    "ISSUE_RESOLVED": "مشکل حل شد", "ISSUE_UNRESOLVED": "مشکل حل نشد",
-    "COURTEOUS": "برخورد مناسب بود", "MORE_FOLLOWUP": "نیاز به پیگیری بیشتر وجود داشت",
+    "FAST_RESPONSE": "Fast response", "SLOW_RESPONSE": "Slow response",
+    "ACCURATE_RESPONSE": "Accurate response", "INCOMPLETE_RESPONSE": "Incomplete response",
+    "ISSUE_RESOLVED": "Issue resolved", "ISSUE_UNRESOLVED": "Issue unresolved",
+    "COURTEOUS": "Courteous service", "MORE_FOLLOWUP": "More follow-up needed",
 }
 
 

@@ -13,14 +13,15 @@ class RosterTests(TestCase):
     def test_import_hashes_password_and_dry_run_discards_rows(self):
         with TemporaryDirectory() as directory:
             file = Path(directory) / "roster.csv"
-            file.write_text("student_id,national_id\n0000000081,0000012345\n", encoding="utf-8")
+            file.write_text("student_id,national_id,first_name,last_name\n0000000081,0000012345,Sara,Samadi\n", encoding="utf-8")
             call_command("import_students", file=file, dry_run=True, stdout=StringIO())
             self.assertFalse(StudentProfile.objects.exists())
             call_command("import_students", file=file, stdout=StringIO())
             user = StudentProfile.objects.get().user
             self.assertTrue(user.check_password("0000012345"))
             self.assertNotEqual(user.password, "0000012345")
-            file.write_text("student_id,national_id\n0000000081,0000098765\n", encoding="utf-8")
+            self.assertEqual((user.first_name, user.last_name), ("Sara", "Samadi"))
+            file.write_text("student_id,national_id,full_name\n0000000081,0000098765,Sara Samadi\n", encoding="utf-8")
             call_command("import_students", file=file, stdout=StringIO())
             user.refresh_from_db()
             self.assertTrue(user.check_password("0000012345"))

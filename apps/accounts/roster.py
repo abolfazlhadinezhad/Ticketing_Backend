@@ -8,8 +8,8 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 
 from .identifiers import STUDENT_NUMBER, login_name_for, normalize_identifier
-from .models import Role, StudentProfile, SupporterProfile
-from .provisioning import provision_academic_account
+from .models import Role, SupporterProfile
+from .provisioning import academic_name, provision_academic_account
 
 
 class RosterCommand(BaseCommand):
@@ -28,12 +28,9 @@ class RosterCommand(BaseCommand):
         password = normalize_identifier(row["national_id"])
         if not re.fullmatch(STUDENT_NUMBER, password):
             raise ValidationError("Invalid national ID format.")
-        full_name = row.get("full_name", "").strip()
-        if self.role == Role.STUDENT and not full_name:
-            existing = StudentProfile.objects.filter(student_number=identifier).select_related("user").first()
-            full_name = existing.user.display_name if existing else "دانشجو"
-        if not 1 <= len(full_name) <= 150:
-            raise ValidationError("Invalid full name.")
+        first_name, last_name = academic_name(
+            row.get("first_name", ""), row.get("last_name", ""), full_name=row.get("full_name", ""),
+        )
         email = row.get("email", "").strip()
         phone = normalize_identifier(row.get("phone", ""))
         if email:
@@ -43,7 +40,7 @@ class RosterCommand(BaseCommand):
                 raise ValidationError("Invalid contact email.") from None
         if phone and not re.fullmatch(r"[+0-9 ()-]{5,32}", phone):
             raise ValidationError("Invalid contact phone.")
-        created = provision_academic_account(self.role, identifier, full_name, password)
+        created = provision_academic_account(self.role, identifier, first_name, last_name, password)
         if self.role == Role.SUPPORTER:
             contacts = {key: value for key, value in {"contact_email": email, "contact_phone": phone}.items() if value}
             if contacts:
@@ -54,15 +51,20 @@ class RosterCommand(BaseCommand):
     def handle(self, *args, **options):
         student = self.role == Role.STUDENT
         field = "student_id" if student else "supporter_code"
-        required = {field, "national_id"} if student else {field, "national_id", "full_name"}
-        allowed = required | ({"full_name"} if student else {"email", "phone"})
+        required = {field, "national_id"}
+        name_fields = {"first_name", "last_name"}
+        allowed = required | name_fields | {"full_name"}
+        if not student:
+            allowed.update({"email", "phone"})
         seen = set()
         processed = created = errors = 0
         try:
             with options["file"].open(encoding="utf-8-sig", newline="") as stream:
                 rows = csv.DictReader(stream, strict=True)
                 header = rows.fieldnames or []
-                if len(set(header)) != len(header) or not required <= set(header) <= allowed:
+                headers = set(header)
+                has_name = "full_name" in headers or name_fields <= headers
+                if len(headers) != len(header) or not required <= headers <= allowed or not has_name:
                     raise CommandError("Invalid CSV headers.")
                 for row in rows:
                     try:

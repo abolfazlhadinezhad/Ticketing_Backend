@@ -45,6 +45,8 @@ class CapabilitiesSerializer(serializers.Serializer):
 class UserSelfSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     display_name = serializers.CharField()
+    first_name = serializers.CharField(allow_blank=True)
+    last_name = serializers.CharField(allow_blank=True)
     role = serializers.ChoiceField(choices=Role.choices)
     capabilities = CapabilitiesSerializer()
 

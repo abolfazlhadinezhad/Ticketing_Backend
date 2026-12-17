@@ -8,7 +8,7 @@ from django.db import IntegrityError, transaction
 
 from ...identifiers import STUDENT_NUMBER, normalize_identifier
 from ...models import Role
-from ...provisioning import provision_academic_account
+from ...provisioning import academic_name, provision_academic_account
 
 
 class Command(BaseCommand):
@@ -33,11 +33,11 @@ class Command(BaseCommand):
                 for row_number, row in enumerate(rows, start=2):
                     if None in row or any(value is None for value in row.values()):
                         raise CommandError(f"Invalid columns on row {row_number}.")
-                    name = row["display_name"].strip()
                     national_id = normalize_identifier(row["national_id"])
-                    if not 1 <= len(name) <= 150 or not re.fullmatch(STUDENT_NUMBER, national_id):
+                    if not re.fullmatch(STUDENT_NUMBER, national_id):
                         raise CommandError(f"Invalid name or initial password format on row {row_number}.")
-                    created += provision_academic_account(role, row[identifier_field], name, national_id)
+                    first_name, last_name = academic_name(full_name=row["display_name"])
+                    created += provision_academic_account(role, row[identifier_field], first_name, last_name, national_id)
                     total += 1
                 if options["dry_run"]:
                     transaction.set_rollback(True)

@@ -42,6 +42,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     login_name = models.CharField(max_length=80, unique=True)
     display_name = models.CharField(max_length=150)
+    first_name = models.CharField(max_length=150, blank=True)
+    last_name = models.CharField(max_length=150, blank=True)
     role = models.CharField(max_length=12, choices=Role.choices, default=Role.SUPPORTER)
     is_staff = models.BooleanField(default=False, editable=False)
     is_active = models.BooleanField(default=True)
