@@ -78,7 +78,7 @@ class MessageOutput(serializers.ModelSerializer):
 
     class Meta:
         model = TicketMessage
-        fields = ("id", "author", "author_kind", "is_internal", "body", "attachments", "created_at", "read_at")
+        fields = ("id", "author", "author_kind", "body", "attachments", "created_at", "read_at")
 
     def get_read_at(self, message) -> str | None:
         if self.context["request"].user.pk == message.author_id:
@@ -92,7 +92,7 @@ class EventOutput(serializers.ModelSerializer):
 
     class Meta:
         model = TicketEvent
-        fields = ("id", "actor", "kind", "is_internal", "data", "created_at")
+        fields = ("id", "actor", "kind", "data", "created_at")
 
 
 class MessageInput(serializers.Serializer):
@@ -107,10 +107,6 @@ class TicketInput(RouteInput, MessageInput):
     subject = serializers.CharField(max_length=200)
     assignee_id = serializers.UUIDField(required=False, allow_null=True)
     priority = serializers.ChoiceField(choices=Priority.choices, default=Priority.NORMAL)
-
-
-class ReplyInput(MessageInput):
-    is_internal = serializers.BooleanField(required=False, default=False)
 
 
 class TicketFilter(serializers.Serializer):
@@ -179,8 +175,6 @@ def multipart_schema(serialized_input):
             subject={"type": "string", "maxLength": 200}, priority={"type": "string", "enum": Priority.values},
         )
         multipart["required"].extend(["system_id", "section_id", "subject"])
-    if serialized_input is ReplyInput:
-        multipart["properties"]["is_internal"] = {"type": "boolean", "default": False}
     return {"application/json": serialized_input, "multipart/form-data": multipart}
 
 
@@ -216,13 +210,9 @@ class TicketList(generics.ListCreateAPIView):
                 queryset = queryset.filter(assignee=user)
         ordering = filters.pop("ordering")
         if (unread := filters.pop("unread", None)) is not None:
-            messages = TicketMessage.objects.filter(ticket_id=OuterRef("pk")).exclude(author=user).exclude(
+            messages = TicketMessage.objects.filter(ticket_id=OuterRef("pk"), is_internal=False).exclude(author=user).exclude(
                 pk__in=MessageRead.objects.filter(reader=user).values("message_id"),
             )
-            if user.role != Role.ADMIN:
-                messages = messages.filter(is_internal=False) if user.role == Role.STUDENT else messages.filter(
-                    Q(is_internal=False) | ~Q(ticket__created_by=user),
-                )
             lookup = Exists(messages)
             queryset = queryset.filter(lookup if unread else ~lookup)
         if filters.pop("awaiting_support", False):
@@ -267,10 +257,7 @@ class TicketObject:
         return get_object_or_404(queryset, pk=self.kwargs["pk"])
 
     def visible_messages(self, ticket):
-        messages = ticket.messages.all()
-        if not workflow.can_view_internal(ticket, self.request.user):
-            messages = messages.filter(is_internal=False)
-        return messages
+        return ticket.messages.filter(is_internal=False)
 
 
 class Details(TicketObject, generics.RetrieveAPIView):
@@ -290,25 +277,21 @@ class Messages(TicketObject, generics.ListCreateAPIView):
         owner_reply = Q(author_kind=TicketMessage.Kind.OWNER, reads__reader__role=Role.SUPPORTER)
         support_reply = ~Q(author_kind=TicketMessage.Kind.OWNER) & Q(reads__reader_id=ticket.created_by_id)
         return self.visible_messages(ticket).annotate(
-            recipient_read_at=Min("reads__read_at", filter=Q(is_internal=True) | owner_reply | support_reply),
+            recipient_read_at=Min("reads__read_at", filter=owner_reply | support_reply),
         ).select_related("author").prefetch_related("attachments").order_by("created_at", "id")
 
-    @extend_schema(request=multipart_schema(ReplyInput), responses={201: MessageOutput})
+    @extend_schema(request=multipart_schema(MessageInput), responses={201: MessageOutput})
     def post(self, request, *args, **kwargs):
         ticket = self.ticket()
         workflow.require_action(ticket, request.user, "REPLY")
-        data = ReplyInput(data=request.data)
-        # Check note privileges before validating or reading attached files.
-        if not workflow.can_view_internal(ticket, request.user):
-            internal = serializers.BooleanField().run_validation(request.data.get("is_internal", False))
-            if internal:
-                raise PermissionDenied()
+        # Reject attempts from older clients before a private draft can become a public reply.
+        if serializers.BooleanField().run_validation(request.data.get("is_internal", False)):
+            raise serializers.ValidationError({"is_internal": "This field is no longer supported."})
+        data = MessageInput(data=request.data)
         data.is_valid(raise_exception=True)
         with ticket_transaction() as stored:
             ticket = self.ticket(lock=True)
-            message = workflow.add_message(
-                ticket, request.user, data.validated_data["body"], internal=data.validated_data["is_internal"],
-            )
+            message = workflow.add_message(ticket, request.user, data.validated_data["body"])
             save_attachments(message, data.validated_data.get("attachments", []), stored)
         return Response(self.get_serializer(message).data, status=status.HTTP_201_CREATED)
 
@@ -341,8 +324,7 @@ class History(TicketObject, generics.ListAPIView):
 
     def get_queryset(self):
         ticket = self.ticket()
-        events = ticket.events.select_related("actor")
-        return events if workflow.can_view_internal(ticket, self.request.user) else events.filter(is_internal=False)
+        return ticket.events.filter(is_internal=False).select_related("actor")
 
 
 class UploadOptionsSerializer(serializers.Serializer):

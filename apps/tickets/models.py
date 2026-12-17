@@ -90,6 +90,7 @@ class TicketMessage(models.Model):
     author = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT)
     author_kind = models.CharField(max_length=7, choices=Kind)
     body = models.TextField()
+    # Retain this marker to keep legacy notes out of public conversations.
     is_internal = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -125,6 +126,7 @@ class TicketEvent(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True)
     kind = models.CharField(max_length=18, choices=Kind)
     data = models.JSONField(default=dict)
+    # Retain this marker to keep legacy note events out of public history.
     is_internal = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

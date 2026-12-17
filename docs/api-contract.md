@@ -143,4 +143,4 @@
 
 ## اعتبارسنجی پیوست
 
-سقف‌های تیکت از `GET /tickets/upload-options/` و سقف‌های FAQ از `GET /faq/upload-options/` خوانده می‌شوند. پاسخ عمومی تیکت و یادداشت داخلی از یک endpoint استفاده می‌کنند. پرچم اختیاری `is_internal` فقط برای پشتیبان مجاز یا مدیر قابل فعال‌کردن است. [مدیریت تیکت](ticketing.md) · [فایل‌های FAQ](knowledge-base.md) · [کنترل‌های امنیتی](security.md)
+سقف‌های تیکت از `GET /tickets/upload-options/` و سقف‌های FAQ از `GET /faq/upload-options/` خوانده می‌شوند. پاسخ تیکت برای ثبت‌کننده و عوامل مجاز رسیدگی قابل مشاهده است. [مدیریت تیکت](ticketing.md) · [فایل‌های FAQ](knowledge-base.md) · [کنترل‌های امنیتی](security.md)

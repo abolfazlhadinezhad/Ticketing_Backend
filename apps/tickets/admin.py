@@ -37,12 +37,18 @@ class MessageAdmin(AuditAdmin):
     list_display = ("ticket", "author", "author_kind", "created_at")
     list_select_related = ("ticket", "author")
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(is_internal=False)
+
 
 @admin.register(TicketEvent)
 class EventAdmin(AuditAdmin):
     list_display = ("ticket", "kind", "actor", "created_at")
     list_filter = ("kind",)
     list_select_related = ("ticket", "actor")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(is_internal=False)
 
 
 @admin.register(TicketAttachment)
@@ -52,6 +58,9 @@ class AttachmentAdmin(AuditedAdmin, AuditAdmin):
     list_display = ("original_name", "content_type", "size_bytes", "created_at", "download_link")
     search_fields = ("original_name", "message__ticket__ticket_number")
     list_filter = ("content_type",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(message__is_internal=False)
 
     def has_delete_permission(self, request, obj=None):
         return admin.ModelAdmin.has_delete_permission(self, request, obj)
@@ -67,7 +76,7 @@ class AttachmentAdmin(AuditedAdmin, AuditAdmin):
         return format_html('<a href="{}">Download</a>', reverse("admin:tickets_attachment_download", args=[item.pk]))
 
     def download(self, request, pk):
-        item = get_object_or_404(TicketAttachment, pk=pk)
+        item = get_object_or_404(self.get_queryset(request), pk=pk)
         if not self.has_view_permission(request, item):
             raise PermissionDenied
         try:
@@ -77,7 +86,7 @@ class AttachmentAdmin(AuditedAdmin, AuditAdmin):
 
     def log_removal(self, request, item):
         record(item.message.ticket, request.user, TicketEvent.Kind.ATTACHMENT_REMOVED,
-               {"attachment_id": str(item.pk)}, internal=item.message.is_internal)
+               {"attachment_id": str(item.pk)})
 
     def delete_model(self, request, obj):
         self.log_removal(request, obj)
@@ -118,4 +127,7 @@ class FeedbackAdmin(AuditAdmin):
 @admin.register(MessageRead)
 class ReceiptAdmin(AuditAdmin):
     list_display = ("message_id", "reader", "read_at")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(message__is_internal=False)
     list_select_related = ("reader",)

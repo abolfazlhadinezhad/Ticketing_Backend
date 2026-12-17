@@ -14,6 +14,8 @@ from apps.accounts.tests.test_admin_entry import enter_admin
 from apps.directory.models import Section, Subsection, SupportAssignment, SupportTeam, TeamMembership, UniversitySystem
 from apps.notifications.models import Notification
 
+from .models import MessageRead, TicketAttachment, TicketEvent, TicketMessage
+
 
 class TicketTests(APITestCase):
     @classmethod
@@ -181,32 +183,55 @@ class TicketTests(APITestCase):
             self.assertEqual(reply.status_code, 201, reply.data)
             self.assertEqual(reply.data["attachments"][0]["original_name"], "guide.docx")
 
-    def test_internal_note_and_attachment_are_excluded_from_all_owner_responses(self):
+    def test_legacy_note_requests_cannot_create_public_messages(self):
         ticket = self.create()
         messages = reverse("ticket-messages", args=[ticket["id"]])
-        history = reverse("ticket-history", args=[ticket["id"]])
-        self.assertEqual(self.client.post(messages, {"body": "Hidden", "is_internal": True}, format="json").status_code, 403)
-        image = BytesIO()
-        Image.new("RGB", (4, 4), "green").save(image, "PNG")
-        self.as_user(self.supporter)
-        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
-            note = self.client.post(messages, {
-                "body": "Private text", "is_internal": True,
-                "attachments": [SimpleUploadedFile("private.png", image.getvalue())],
-            }, format="multipart")
-            self.assertEqual(note.status_code, 201, note.data)
-            self.assertTrue(note.data["is_internal"])
-            link = note.data["attachments"][0]["download_url"]
-            self.as_user(self.colleague)
-            self.assertEqual(self.client.get(messages).data["count"], 2)
-            self.assertEqual(self.client.get(link).status_code, 200)
-            self.as_user(self.owner)
+        detail = reverse("ticket-detail", args=[ticket["id"]])
+        for user in (self.owner, self.supporter, self.admin):
+            self.as_user(user)
+            for format in ("json", "multipart"):
+                response = self.client.post(messages, {"body": "Private draft", "is_internal": True}, format=format)
+                self.assertEqual(response.status_code, 400, response.data)
             self.assertEqual(self.client.get(messages).data["count"], 1)
-            self.assertFalse(any(row["is_internal"] for row in self.client.get(history).data["results"]))
-            self.assertEqual(self.client.get(link).status_code, 404)
-            detail = self.client.get(reverse("ticket-detail", args=[ticket["id"]])).data
-            self.assertEqual(detail["status"], ticket["status"])
-            self.assertEqual(detail["updated_at"], ticket["updated_at"])
+            current = self.client.get(detail).data
+            self.assertNotIn("ADD_NOTE", current["allowed_actions"])
+            self.assertEqual(current["status"], ticket["status"])
+            self.assertEqual(current["updated_at"], ticket["updated_at"])
+        response = self.client.post(messages, {"body": "Public reply", "is_internal": False}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertNotIn("is_internal", response.data)
+
+    def test_legacy_notes_are_hidden_from_all_roles(self):
+        ticket = self.create()
+        ticket_id = ticket["id"]
+        messages = reverse("ticket-messages", args=[ticket_id])
+        history = reverse("ticket-history", args=[ticket_id])
+        receipt = reverse("ticket-message-reads", args=[ticket_id])
+        note = TicketMessage.objects.create(
+            ticket_id=ticket_id, author=self.supporter, author_kind=TicketMessage.Kind.SUPPORT,
+            body="Private text", is_internal=True,
+        )
+        event = TicketEvent.objects.create(
+            ticket_id=ticket_id, actor=self.supporter, kind=TicketEvent.Kind.MESSAGE_ADDED,
+            data={"message_id": str(note.pk)}, is_internal=True,
+        )
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            attachment = TicketAttachment.objects.create(
+                message=note, file=SimpleUploadedFile("private.txt", b"Private file"),
+                original_name="private.txt", content_type="text/plain", size_bytes=12,
+            )
+            download = reverse("ticket-download", args=[ticket_id, attachment.pk])
+            for user in (self.owner, self.supporter, self.colleague, self.admin):
+                self.as_user(user)
+                public = self.client.get(messages).data
+                self.assertEqual(public["count"], 1)
+                self.assertNotIn("is_internal", public["results"][0])
+                events = self.client.get(history).data["results"]
+                self.assertNotIn(str(event.pk), [row["id"] for row in events])
+                self.assertNotIn("is_internal", events[0])
+                self.assertEqual(self.client.get(download).status_code, 404)
+                self.assertEqual(self.client.post(receipt, {"message_ids": [str(note.pk)]}, format="json").status_code, 204)
+        self.assertFalse(MessageRead.objects.filter(message=note).exists())
 
     def test_receipts_and_unread_inbox_respect_visibility(self):
         ticket = self.create()
@@ -215,18 +240,14 @@ class TicketTests(APITestCase):
         first = self.client.get(messages).data["results"][0]["id"]
         self.as_user(self.supporter)
         self.assertEqual(self.client.get(self.list_url, {"unread": "true"}).data["count"], 1)
-        note = self.client.post(messages, {"body": "Staff only", "is_internal": True}, format="json").data
         self.assertEqual(self.client.post(receipt, {"message_ids": [first]}, format="json").status_code, 204)
         self.assertEqual(self.client.get(self.list_url, {"unread": "true"}).data["count"], 0)
         self.as_user(self.owner)
         timestamp = self.client.get(messages).data["results"][0]["read_at"]
         self.assertIsNotNone(timestamp)
         self.assertEqual(self.client.get(self.list_url, {"unread": "true"}).data["count"], 0)
-        self.assertEqual(self.client.post(receipt, {"message_ids": [note["id"]]}, format="json").status_code, 204)
         self.as_user(self.supporter)
         self.client.post(receipt, {"message_ids": [first]}, format="json")
-        notes = [item for item in self.client.get(messages).data["results"] if item["is_internal"]]
-        self.assertIsNone(notes[0]["read_at"])
         self.as_user(self.owner)
         self.assertEqual(self.client.get(messages).data["results"][0]["read_at"], timestamp)
 
