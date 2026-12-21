@@ -45,6 +45,7 @@ jobs:
           python manage.py check
           python manage.py makemigrations --check --dry-run
           python manage.py migrate --noinput
+          python manage.py collectstatic --noinput --verbosity 0
       - name: Test against PostgreSQL
         run: python manage.py test --noinput -v 2
       - name: Validate OpenAPI
