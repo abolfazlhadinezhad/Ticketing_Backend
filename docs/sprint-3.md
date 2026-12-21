@@ -49,7 +49,7 @@
 
 ## نتیجهٔ تست و موارد باز
 
-۶۳ آزمون بک‌اند، ۲ آزمون واحد فرانت‌اند و ۱۷ آزمون مرورگر با داده‌های ساختگی موفق بودند. کنترل migration، OpenAPI، lint، build و اجرای Docker موفق بود. محیط ورودی HTTPS با Caddy و گواهی داخلی در localhost بررسی شد. گواهی عمومی و دسترسی شبکهٔ خارجی پس از خرید VPS قابل ارزیابی‌اند. سنجه‌های عملکرد زیر بار واقعی هنوز به دست نیامده‌اند. [سناریوهای آزمون و گزارش خطا](testing.md)
+۶۳ آزمون بک‌اند، ۲ آزمون واحد فرانت‌اند و ۱۷ آزمون مرورگر با داده‌های ساختگی موفق بودند. کنترل migration، OpenAPI، lint، build و اجرای Docker و CI هر دو مخزن موفق بود. محیط ورودی HTTPS با Caddy و گواهی داخلی در localhost بررسی شد. گواهی عمومی و دسترسی شبکهٔ خارجی پس از خرید VPS قابل ارزیابی‌اند. سنجه‌های عملکرد زیر بار واقعی هنوز به دست نیامده‌اند. [سناریوهای آزمون و گزارش خطا](testing.md)
 
 ## بازنگری تیم و ادامهٔ توسعه
 
@@ -59,7 +59,7 @@
 
 - مخزن اصلی بک‌اند و راهنمای اجرای یکپارچه: [Ticketing_Backend](https://github.com/abolfazlhadinezhad/Ticketing_Backend).
 - مخزن رابط و راهنمای تصویری: [Ticketing_frontend](https://github.com/abolfazlhadinezhad/Ticketing_frontend).
-- شاخهٔ تحویل هر دو مخزن `main` است. اجرای قابل بازیابی را می‌توان از برچسب انتشار `v1.0.0` هر دو مخزن انجام داد.
+- شاخهٔ تحویل هر دو مخزن `main` است. اجرای قابل بازیابی از برچسب انتشار `v1.0.1` هر دو مخزن ممکن است؛ این برچسب اصلاح CI و تکمیل شواهد را نسبت به نخستین نسخهٔ `v1.0.0` ثبت می‌کند.
 - [معماری](architecture.md)، [دیتابیس](database-design.md)، [API](api-contract.md)، [Caching](caching.md)، [امنیت](security.md)، [تست](testing.md)، [استقرار](deployment.md) و [گزارش نهایی PDF](sprint-3-report-fa.pdf).
 - [CI بک‌اند](https://github.com/abolfazlhadinezhad/Ticketing_Backend/actions) · [CI فرانت‌اند](https://github.com/abolfazlhadinezhad/Ticketing_frontend/actions).
 

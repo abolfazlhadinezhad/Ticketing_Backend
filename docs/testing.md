@@ -59,8 +59,10 @@
 | --- | --- | --- | --- | --- |
 | BUG-01 محیط آزمون مرورگر | اجرای Playwright بدون Chromium نصب‌شده باعث شکست راه‌اندازی مرورگر شد. | اجرای تست با مرورگر موجود | بالا | استفاده از Chrome نصب‌شده و اجرای مجدد ۱۷ تست موفق؛ CI مرورگر را نصب می‌کند. بسته شد. |
 | BUG-02 استقرار پشت TLS | پیکربندی محلی Nginx، scheme و IP پراکسی مستقیم را به Django می‌داد. در TLS خارجی باید اطلاعات ورودی تولید منتقل شوند. | scheme HTTPS و IP معتبر ورودی | بالا | پروفایل TLS و شبکهٔ ingress اضافه و آزمون محلی سلامت، کوکی و کنترل دسترسی موفق شد. |
-| BUG-03 CI بک‌اند | runner تازه پیش از تست فرم مدیر فایل‌های static را جمع‌آوری نکرده بود و manifest وجود نداشت. | فرم مدیر با assets نسخهٔ build و CSRF درست رندر شود. | بالا | مرحلهٔ `collectstatic` قبل از تست به workflow اضافه شد. |
+| BUG-03 CI بک‌اند | runner تازه پیش از تست فرم مدیر فایل‌های static را جمع‌آوری نکرده بود و manifest وجود نداشت. | فرم مدیر با assets نسخهٔ build و CSRF درست رندر شود. | بالا | مرحلهٔ `collectstatic` قبل از تست به workflow اضافه شد و اجرای بعدی GitHub Actions همهٔ مراحل را گذراند. بسته شد. |
 | LIMIT-01 استقرار عمومی | دامنه و VPS در اختیار نیست. | آزمون HTTPS و سناریوها از اینترنت | پس از استقرار | راهنمای تولید و پیکربندی آماده است؛ آزمون خارجی باز است. |
 | LIMIT-02 مقیاس عملیاتی | آزمون بار در تعداد واقعی کاربران دانشگاه اجرا نشده است. | ظرفیت‌سنجی بر دادهٔ واقعی بار | آینده | ارزیابی بار و مانیتورینگ پس از انتخاب سرور. |
 
 CI دستورهای تست و build را روی runner لینوکس و محیط آزمایشی مستقل اجرا می‌کند. گزارش اجرا در [Backend Actions](https://github.com/abolfazlhadinezhad/Ticketing_Backend/actions) و [Frontend Actions](https://github.com/abolfazlhadinezhad/Ticketing_frontend/actions) قابل مشاهده است.
+
+شواهد اجرا روی GitHub، در تاریخ ۲۱ دسامبر ۲۰۲۶: [بک‌اند، اجرای موفق 50787066494](https://github.com/abolfazlhadinezhad/Ticketing_Backend/actions/runs/50787066494) و [فرانت‌اند، اجرای موفق 50786620975](https://github.com/abolfazlhadinezhad/Ticketing_frontend/actions/runs/50786620975). اجرای بک‌اند شامل artifact رسمی OpenAPI نیز بود.
