@@ -19,7 +19,7 @@
 | `FAQ_MAX_ATTACHMENT_BYTES`، `FAQ_MAX_ATTACHMENTS` | سقف آپلود FAQ |
 | `CLAMAV_HOST`، `CLAMAV_PORT` | سرویس اختیاری اسکن |
 
-برای پایگاه داده و رسانه، volumeهای `postgres_data` و `media_data` را در پشتیبان‌گیری و بازیابی با هم در نظر بگیرید. ساخت مجدد کانتینرها این داده‌ها را حفظ می‌کند. PostgreSQL، Django و اسکنر در حالت عادی پورت منتشرشده ندارند. برای توسعهٔ رابط، Vite می‌تواند به origin محلی Compose پروکسی کند. [راهنمای فرانت‌اند](../../Ticketing-Frontend/README.md)
+برای پایگاه داده و رسانه، volumeهای `postgres_data` و `media_data` را در پشتیبان‌گیری و بازیابی با هم در نظر بگیرید. ساخت مجدد کانتینرها این داده‌ها را حفظ می‌کند. PostgreSQL، Django و اسکنر در حالت عادی پورت منتشرشده ندارند. برای توسعهٔ رابط، Vite می‌تواند به origin محلی Compose پروکسی کند. [راهنمای فرانت‌اند](https://github.com/abolfazlhadinezhad/Ticketing_frontend)
 
 ## آماده‌سازی VPS و تولید
 

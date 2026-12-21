@@ -50,12 +50,12 @@
 
 | روش و مسیر | پرس‌وجو و پاسخ `200` | دسترسی |
 |---|---|---|
-| `GET /catalog/systems/` | فهرست صفحه‌دار `{id,name,slug}` | کاربر مجاز به ایجاد، انتقال یا مدیریت تیکت |
-| `GET /catalog/sections/?system_id=…` | فهرست صفحه‌دار `{id,name,slug,system_id}` | همان |
-| `GET /catalog/subsections/?section_id=…` | فهرست صفحه‌دار `{id,name,slug,section_id,is_routable}` | همان |
+| `GET /catalog/systems/` | فهرست صفحه‌دار `{id,name,slug,description,icon}` | کاربر احراز هویت‌شده |
+| `GET /catalog/sections/?system_id=…` | فهرست صفحه‌دار `{id,name,slug,description,system_id}` | همان |
+| `GET /catalog/subsections/?section_id=…` | فهرست صفحه‌دار `{id,name,slug,description,section_id}` | همان |
 | `GET /catalog/assignees/?system_id=…&section_id=…` | فهرست صفحه‌دار `{id,display_name}` از اعضای فعال تیم‌های مؤثر. `subsection_id` اختیاری است. | همان |
 
-کاتالوگ فقط مسیرهای فعال را با ترتیب نام و شناسه برمی‌گرداند. سرور در ایجاد، انتقال و تخصیص دوباره رابطهٔ والدها و عضویت فرد را بررسی می‌کند. فهرست افراد اطلاعات ورود، از جمله شمارهٔ دانشجویی و شناسهٔ پشتیبان، را برنمی‌گرداند.
+کاتالوگ فقط مسیرهای فعال را با ترتیب `display_order`، نام و شناسه برمی‌گرداند. سرور در ایجاد، انتقال و تخصیص دوباره رابطهٔ والدها و عضویت فرد را بررسی می‌کند. فهرست افراد اطلاعات ورود، از جمله شمارهٔ دانشجویی و شناسهٔ پشتیبان، را برنمی‌گرداند.
 
 ## عملیات تیکت
 
@@ -73,6 +73,7 @@
 | `POST /tickets/{ticket_id}/status/` | `{status}` | `200 TicketDetail` |
 | `POST /tickets/{ticket_id}/priority/` | `{priority}` | `200 TicketDetail`؛ پشتیبان مجاز یا مدیر |
 | `POST /tickets/{ticket_id}/assignment/` | `{assignee_id}`؛ `null` برای تخصیص گروهی تیم جاری | `200 TicketDetail`؛ مدیر |
+| `GET /tickets/{ticket_id}/assignees/` | فهرست صفحه‌دار افراد واجد شرایط تیم تیکت | `200`؛ مدیر دارای مجوز تخصیص |
 | `POST /tickets/{ticket_id}/transfer/` | `{system_id,section_id,subsection_id,assignee_id?,reason}`؛ دلیل کوتاه و اجباری | `204`؛ مجوز فرستنده ممکن است با انتقال پایان یابد |
 | `GET /tickets/{ticket_id}/attachments/{attachment_id}/download/` | Bearer؛ فایل باید متعلق به یکی از پیام‌های همان تیکت باشد | `200` stream باینری؛ `Content-Disposition: attachment`، `X-Content-Type-Options: nosniff` و `Cache-Control: private, no-store` |
 | `GET /tickets/{ticket_id}/feedback/` | ثبت‌کننده یا مدیر | `200` آرایهٔ بازخوردهای چرخه‌ها |
