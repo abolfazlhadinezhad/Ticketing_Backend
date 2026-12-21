@@ -1,0 +1,36 @@
+services:
+  frontend:
+    ports: !reset []
+    environment:
+      TICKETING_PROXY_SCHEME: https
+      TICKETING_CLIENT_IP: $$http_x_real_ip
+    networks:
+      - default
+      - ingress
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_healthy
+    environment:
+      TICKETING_DOMAIN: ${TICKETING_DOMAIN:?Set TICKETING_DOMAIN}
+      TLS_EMAIL: ${TLS_EMAIL:?Set TLS_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - ingress
+
+networks:
+  ingress:
+
+volumes:
+  caddy_data:
+  caddy_config:

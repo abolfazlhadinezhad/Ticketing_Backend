@@ -4,8 +4,10 @@ __pycache__/
 .env
 .env.*
 !.env.example
+!.env.production.example
 staticfiles/
 media/
 .pytest_cache/
 .coverage
 *.csv
+backups/
