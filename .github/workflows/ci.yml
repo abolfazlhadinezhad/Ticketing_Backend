@@ -1,0 +1,57 @@
+name: Backend CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: ticketing_ci
+          POSTGRES_USER: ticketing
+          POSTGRES_PASSWORD: ci-database-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ticketing -d ticketing_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_DB: ticketing_ci
+      POSTGRES_USER: ticketing
+      POSTGRES_PASSWORD: ci-database-only
+      POSTGRES_HOST: 127.0.0.1
+      DJANGO_SECRET_KEY: ci-only-django-key-for-isolated-test-database-0123456789
+      DJANGO_JWT_SECRET: ci-only-jwt-key-for-isolated-test-database-9876543210
+      DJANGO_DEBUG: '1'
+      DJANGO_SECURE_COOKIES: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: System checks and fresh migrations
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py migrate --noinput
+      - name: Test against PostgreSQL
+        run: python manage.py test --noinput -v 2
+      - name: Validate OpenAPI
+        run: python manage.py spectacular --validate --fail-on-warn --file openapi.yaml
+      - name: Build backend container
+        run: docker build -t ticketing-backend:ci .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi
+          path: openapi.yaml
