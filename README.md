@@ -1,8 +1,36 @@
 # سامانهٔ تیکتینگ دانشگاه صنعتی نوشیروانی بابل
 
+[![Backend CI](https://github.com/abolfazlhadinezhad/Ticketing_Backend/actions/workflows/ci.yml/badge.svg)](https://github.com/abolfazlhadinezhad/Ticketing_Backend/actions/workflows/ci.yml) [![Frontend CI](https://github.com/abolfazlhadinezhad/Ticketing_frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/abolfazlhadinezhad/Ticketing_frontend/actions/workflows/ci.yml)
+
+![نمای سامانهٔ تیکتینگ](https://raw.githubusercontent.com/abolfazlhadinezhad/Ticketing_frontend/main/docs/assets/readme/banner.jpg)
+
 این سامانه پایگاه دانش عمومی و گردش تیکت دانشگاه را در سه نقش دانشجو، پشتیبان و مدیر ارائه می‌کند. پاسخ آماده، رسید مشاهده، اعلان، ارزیابی چرخهٔ رسیدگی و داشبورد مدیریتی روی دادهٔ واقعی در دسترس‌اند. بک‌اند از Django، DRF، PostgreSQL و JWT استفاده می‌کند. رابط در مخزن مجاور با React، Vite، Tailwind و فونت Yekan Bakh ساخته می‌شود. [راهنمای مدیریت تیکت](docs/ticketing.md)
 
-پیش‌نیاز اجرای یکپارچه Docker و Compose است. اسکریپت راه‌اندازی مسیر خصوصی به Python روی میزبان نیاز دارد و توسعهٔ مستقل رابط به Node.js مطابق `package.json` نیاز دارد. [استقرار و تنظیمات محیط](docs/deployment.md) · [بررسی امنیت](docs/security.md)
+پیش‌نیاز اجرای یکپارچه Docker و Compose نسخهٔ ۲٫۲۴٫۴ به بالا است. اسکریپت راه‌اندازی مسیر خصوصی به Python 3 روی میزبان نیاز دارد و توسعهٔ مستقل رابط به Node.js مطابق `package.json` نیاز دارد. محیط کانتینری شامل Python 3.13، PostgreSQL 17 و Node 22 است. [استقرار و تنظیمات محیط](docs/deployment.md) · [بررسی امنیت](docs/security.md)
+
+## نسخهٔ نهایی و ارائه
+
+| عضو تیم | مسئولیت |
+| --- | --- |
+| حسین مفیدی | بک‌اند |
+| ابوالفضل هادی نژاد کریمی | فرانت‌اند |
+| یاسین واحدیان | فرانت‌اند |
+| امیرحسین حمیدی | فرانت‌اند |
+
+[گزارش جامع اسپرینت سوم (PDF)](docs/sprint-3-report-fa.pdf) · [گزارش فعالیت و معیارهای پذیرش](docs/sprint-3.md) · [گزارش آزمون](docs/testing.md) · [نمای تصویری و مسیر دمو](https://github.com/abolfazlhadinezhad/Ticketing_frontend)
+
+| ساختار | قابلیت |
+| --- | --- |
+| حساب‌ها و کاتالوگ | ورود بر اساس فهرست مجاز، انتخاب مقصد و تیم، تغییر رمز |
+| تیکت | ثبت دانشجو، پاسخ، پیوست، وضعیت، انتقال، تاریخچه، رسید، بازخورد |
+| پایگاه دانش | آرشیو عمومی، جست‌وجو، مشارکت، تأیید و رأی |
+| مدیریت | اعلان‌ها، آمار واقعی، گزارش عملیات و Django Admin |
+
+## مستندات فنی
+
+[نمودار معماری](docs/architecture.md) · [ERD و فرهنگ داده](docs/database-design.md) · [API](docs/api-contract.md) · [Caching](docs/caching.md) · [امنیت](docs/security.md) · [آماده‌سازی VPS](docs/deployment.md)
+
+اجرای محلی مسیر اصلی تحویل است. برای استقرار آینده، Compose تولید و ورودی Caddy با HTTPS آماده شده‌اند. نشانی عمومی پس از خرید VPS و تنظیم DNS مشخص می‌شود.
 
 ## راه‌اندازی پایگاه دانش
 
@@ -106,4 +134,4 @@ docker compose exec -T backend python manage.py prune_auth_state
 
 تست‌ها یک دیتابیس موقت PostgreSQL ایجاد می‌کنند. در محیط اختصاصی تست، کاربر DB باید مجوز ایجاد دیتابیس داشته باشد. دستور پاک‌سازی برای حذف دوره‌ای refreshهای منقضی و شمارنده‌های قدیمی ورود است.
 
-جزئیات طراحی و بخش‌های برنامه‌ریزی‌شده در [معماری](docs/architecture.md)، [طرح دیتابیس](docs/database-design.md) و [قرارداد API](docs/api-contract.md) آمده‌اند.
+در اجرای نهایی، ۶۳ آزمون بک‌اند، ۱۷ آزمون مرورگر و ۲ آزمون واحد فرانت‌اند موفق بودند. نتایج و روش اجرای مجدد در [گزارش آزمون](docs/testing.md) آمده‌اند. CI هر push و Pull Request را بررسی می‌کند.
