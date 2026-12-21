@@ -2,7 +2,62 @@
 
 ## قرارداد مدل‌سازی
 
-PostgreSQL دیتابیس مبناست. موجودیت‌های دامنه UUID دارند و زمان‌ها با timezone در UTC ذخیره می‌شوند. رخدادها با زمان و شناسه مرتب می‌شوند. نام‌های جدول زیر نام پیشنهادی مدل‌های Django هستند. کلیدهای داخلی فایل، هویت دانشگاهی و اطلاعات حساب از خروجی عمومی API حذف می‌شوند.
+PostgreSQL دیتابیس مبناست. موجودیت‌های اصلی دامنه UUID دارند و جدول‌های واسط و بعضی رکوردهای فرعی شناسهٔ عددی خودکار دارند. زمان‌ها با timezone در UTC ذخیره می‌شوند. رخدادها با زمان و شناسه مرتب می‌شوند. نام‌های زیر مدل‌های واقعی Django هستند. کلیدهای داخلی فایل، هویت دانشگاهی و اطلاعات حساب از خروجی عمومی API حذف می‌شوند.
+
+## نمودار ERD
+
+```mermaid
+erDiagram
+    User ||--o| StudentProfile : profile
+    User ||--o| SupporterProfile : profile
+    UniversitySystem ||--o{ Section : contains
+    Section ||--o{ Subsection : contains
+    SupportTeam ||--o{ TeamMembership : includes
+    User ||--o{ TeamMembership : supporter
+    SupportTeam ||--o{ SupportAssignment : routes
+    Section o|--o{ SupportAssignment : destination
+    Subsection o|--o{ SupportAssignment : destination
+    User ||--o{ Ticket : creates
+    User o|--o{ Ticket : assignee
+    Section ||--o{ Ticket : section
+    Subsection o|--o{ Ticket : subsection
+    SupportTeam ||--o{ Ticket : responsible
+    Ticket ||--o{ TicketMessage : conversation
+    User ||--o{ TicketMessage : author
+    TicketMessage ||--o{ TicketAttachment : contains
+    TicketMessage ||--o{ MessageRead : read_by
+    User ||--o{ MessageRead : reader
+    Ticket ||--o{ TicketEvent : history
+    User o|--o{ TicketEvent : actor
+    TicketEvent ||--o{ Notification : triggers
+    User ||--o{ Notification : recipient
+    Ticket ||--o{ TicketFeedback : cycles
+    User ||--o{ TicketFeedback : student
+    User o|--o{ TicketFeedback : supporter
+    SupportTeam ||--o{ TicketFeedback : team
+    User o|--o{ SavedReply : owner
+    SupportTeam o|--o{ SavedReply : team
+```
+
+```mermaid
+erDiagram
+    FAQCategory ||--o{ FAQPost : contains
+    FAQPost ||--o{ FAQAnswer : receives
+    User o|--o{ FAQAnswer : author
+    FAQAnswer ||--o{ FAQAttachment : contains
+    FAQAnswer ||--o{ FAQVote : receives
+    User o|--o{ FAQVote : voter
+    User o|--o{ AuditLog : actor
+    LoginQuota {
+        string key PK
+        int attempts
+        datetime expires_at
+    }
+```
+
+LoginQuota مستقل و دارای کلید مشتق‌شده از HMAC است. جدول‌های نشست و مجوز Django و توکن‌های OutstandingToken و BlacklistedToken نیز توسط migrationهای کتابخانه‌ها ایجاد می‌شوند. جداول بالا مدل‌های دامنه و روابط مستقیم آن‌ها را نشان می‌دهند.
+
+## فرهنگ داده
 
 | مدل و مالک | فیلدهای اصلی و ارتباط‌ها | قید و رفتار |
 |---|---|---|
@@ -13,12 +68,12 @@ PostgreSQL دیتابیس مبناست. موجودیت‌های دامنه UUID 
 | `Section` · directory | FK سامانه، `name`، `slug`، `is_active` | slug یکتا در محدودهٔ همان سامانه |
 | `Subsection` · directory | FK بخش، `name`، `slug`، `is_active` | slug یکتا در همان بخش؛ سامانه از مسیر بخش به دست می‌آید. |
 | `SupportTeam` · directory | `name`، `is_active` | مبنای تخصیص مسئولیت و گزارش تیمی |
-| `TeamMembership` · directory | FK تیم، FK User، `is_active`، `created_at` | یک رکورد برای هر جفت تیم و کاربر؛ فقط پشتیبان واجد شرایط است. مدیریت تیم یا مسئولیت بخش از عضویت، تخصیص و مجوز واگذارشده توسط مدیر به دست می‌آید. |
+| `TeamMembership` · directory | FK تیم، FK User، `is_active`، `joined_at` | یک رکورد برای هر جفت تیم و کاربر؛ فقط پشتیبان واجد شرایط است. |
 | `SupportAssignment` · directory | FK تیم؛ یکی از FK بخش یا FK زیربخش، ترتیب، زمان شروع و پایان | XOR در DB و یکتایی تخصیص فعال برای هر جفت مقصد و تیم. تیم‌های زیربخش مقدم‌اند. در تیکت گروهی ترتیب تخصیص و سپس شناسه تیم مؤثر را تعیین می‌کند. |
 | `Ticket` · tickets | شمارهٔ یکتا، FK ثبت‌کننده، بخش، زیربخش اختیاری، تیم مسئول و مسئول فردی اختیاری؛ عنوان، اولویت و وضعیت | سامانه از بخش مشخص می‌شود. تیم در زمان ایجاد یا انتقال ذخیره می‌شود. `closed_at` فقط برای `CLOSED` مقدار دارد. شرح اولیه اولین پیام است. |
 | `TicketMessage` · tickets | FK تیکت، FK نویسنده، `body`، `author_kind`، `created_at` | `author_kind` هنگام ارسال برابر `OWNER`، `SUPPORT` یا `ADMIN` ثبت می‌شود و با تغییر نقش کاربر عوض نمی‌شود. پیام به ثبت‌کننده و کسانی که هم‌اکنون به تیکت دسترسی دارند نشان داده می‌شود. |
-| `TicketAttachment` · tickets | FK پیام، `storage_key` یکتا، `original_name`، `content_type` تأییدشده، `size_bytes`، `created_at` | فایل اولیه زیر اولین پیام قرار می‌گیرد. مجوز دانلود از تیکت همان پیام به دست می‌آید. |
-| `TicketEvent` · tickets | FK تیکت، FK عامل nullable برای عملیات سیستم، `kind`، `data`، `created_at` | فقط قابل افزودن؛ payload متناسب با نوع رخداد و بدون متن پیام، مسیر storage یا شناسهٔ دانشگاهی. `CREATED`، `MESSAGE_ADDED`، `ATTACHMENT_REMOVED`، `STATUS_CHANGED`، `PRIORITY_CHANGED`، `ASSIGNMENT_CHANGED`، `TRANSFERRED` و `FEEDBACK_CHANGED`. |
+| `TicketAttachment` · tickets | FK پیام، `file`، `original_name`، `content_type` تأییدشده، `size_bytes`، `created_at` | فایل اولیه زیر اولین پیام قرار می‌گیرد. مجوز دانلود از تیکت همان پیام به دست می‌آید. |
+| `TicketEvent` · tickets | FK تیکت، FK عامل nullable، `kind`، `data`، `is_internal`، `created_at` | تاریخچه شامل `CREATED`، `MESSAGE_ADDED`، `ATTACHMENT_REMOVED`، `STATUS_CHANGED`، `PRIORITY_CHANGED`، `ASSIGNMENT_CHANGED`، `TRANSFERRED`، `CLOSED` و `REOPENED` است. پرچم داخلی رکوردهای قدیمی برای حذف آن‌ها از گفتگو و تاریخچه حفظ شده است. |
 | `FAQCategory` · faq | `slug` و `name` یکتا | هر دسته شامل چند سؤال است. تا زمانی که سؤال به دسته متصل است، حذف دسته رد می‌شود. |
 | `FAQPost` · faq | UUID، FK دسته، `slug`، `question`، `excerpt`، `body`، `state`، `published_at`، `is_featured`، `featured_order`، تصویر اختیاری | وضعیت `DRAFT`، `PUBLISHED` یا `HIDDEN`. فقط سؤال منتشرشده با تاریخ انتشار معتبر در آرشیو و جزئیات عمومی دیده می‌شود. |
 | `FAQAnswer` · faq | UUID، FK پست و نویسنده، `body`، `author_kind`، نام نمایشی نویسنده، `is_official` و `moderation_status` | پاسخ دانشجو ابتدا `PENDING` و پاسخ پشتیبان رسمی و `APPROVED` است. نام و نقش زمان ثبت حفظ می‌شوند. حذف حساب، رابطهٔ نویسنده را به `null` تبدیل می‌کند. مدیر می‌تواند پاسخ را تأیید، رد یا مخفی کند. |
@@ -45,8 +100,8 @@ PostgreSQL دیتابیس مبناست. موجودیت‌های دامنه UUID 
 |---|---|---|---|
 | مهمان | ندارد | FAQ منتشرشده و فایل‌های قابل‌نمایش آن | ندارد |
 | دانشجو | ایجاد برای خودش | فقط تیکت‌های خودش؛ پاسخ در وضعیت بازِ گفتگو | بستن تیکت خودش در هر وضعیت غیربسته؛ بازخورد پس از بسته‌شدن |
-| پشتیبان | ایجاد برای خودش | تیکت خودش با حقوق ثبت‌کننده؛ تیکت گروهی تیم فعال خودش یا تیکتی که به او تخصیص فردی دارد و عضویتش فعال است | بستن تیکت خودش؛ پاسخ، انتقال و تغییر وضعیت تیکت مجاز دیگران و مدیریت تیم با مجوز همان تیم |
-| مدیر | مدیریت داده در Admin | همهٔ تیکت‌ها، پیام‌ها، فایل‌ها و رخدادها | مدیریت تیم، مسیر، محتوای عمومی و داشبورد؛ عملیات تیکت با همان قواعد دامنه |
+| پشتیبان | ندارد | تیکت‌های قدیمی ثبت‌شده توسط خودش و تیکت گروهی تیم فعال خودش یا تیکتی که به او تخصیص فردی دارد و عضویتش فعال است | پاسخ، انتقال و تغییر وضعیت تیکت‌های مجاز |
+| مدیر | ندارد | همهٔ تیکت‌ها و گفتگوها، فایل‌ها و رخدادهای عمومی تیکت | مدیریت تیم، مسیر، محتوای عمومی و داشبورد؛ عملیات تیکت با همان قواعد دامنه |
 
 - تیکت گروهی را ثبت‌کننده، مدیر و اعضای فعال تیم مسئول می‌بینند. برای تیکت فردی، دسترسی اعضای دیگر تیم قطع می‌شود. غیرفعال‌شدن عضویت شخص تعیین‌شده تیکت را خودکار گروهی نمی‌کند. مدیر می‌تواند مسئول آن را بازتخصیص دهد.
 - برای ایجاد یا انتقال، سامانه و سلسله‌مراتب فعال و تیم مقصد معتبر لازم‌اند. اگر زیربخش تخصیص فعال معتبر ندارد، تخصیص بخش والد بررسی می‌شود. اگر تیم پیدا نشود، عملیات با خطای قابل نمایش رد می‌شود. فرد انتخابی باید عضو فعال تیم مقصد و دارای حساب فعال باشد.

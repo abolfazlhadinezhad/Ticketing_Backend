@@ -1,17 +1,26 @@
 # معماری سامانهٔ تیکتینگ دانشگاه صنعتی نوشیروانی بابل
 
-## وضعیت مخزن‌ها در آغاز فاز صفر
+## معماری نسخهٔ نهایی
 
-| مورد | بک‌اند | فرانت‌اند |
-|---|---|---|
-| پوشهٔ محلی | `E:/PROJECTS/Ticketing/Ticketing-Backend` | `E:/PROJECTS/Ticketing/Ticketing_Frontend` |
-| Git | `main` بدون کامیت، مبدأ `Ticketing_Backend.git` | `main` همگام با `origin/main` در `0303005`، درخت کاری تمیز |
-| فایل‌ها | فقط `.git/` | `src/`، `fonts/`، `index.html`، README، راهنمای مهارت‌ها، تنظیمات Vite و ESLint و فایل‌های قفل |
-| وابستگی‌ها | فایل وابستگی و محیط اجرایی پروژه وجود ندارد | React و React DOM ۱۹، Vite ۸، Tailwind ۴ و ESLint ۱۰؛ نسخه‌های دقیق در `package-lock.json` |
-| پیاده‌سازی فعلی | Django، مدل، migration، API و تست وجود ندارند | پوستهٔ فارسی RTL با Yekan Bakh FaNum در دو وزن؛ مسیریابی، احراز هویت، کلاینت API و تست خودکار رابط موجود نیستند |
-| تنظیمات و فایل‌های محلی | فایل محیطی یا Docker در پروژه وجود ندارد | پلاگین‌های React و Tailwind در Vite؛ `node_modules/`، `dist/` و پنج مهارت در `.agents/skills/` محلی و نادیده‌گرفته‌شده توسط Git |
+دو مخزن مستقل روی `main` توسعه یافته‌اند و با Compose یک محصول یکپارچه تشکیل می‌دهند. Python 3.13، Django 5.2، PostgreSQL 17، Node 22، React 19، Vite 8 و Tailwind 4 مبنای نسخهٔ تحویل‌اند. نسخه‌های دقیق در `requirements.txt` و `package-lock.json` ثبت شده‌اند.
 
-ابزارهای موجود در Workspace شامل Python 3.13، Node 22، npm 10، Docker CLI و Compose هستند. موتور Docker هنگام ممیزی در دسترس نبود و `psql` در PATH پیدا نشد. بررسی پایهٔ فرانت‌اند با `npm run lint` و `npm run build` موفق بود.
+```mermaid
+flowchart TD
+    Browser[مرورگر دانشجو / پشتیبان / مدیر] -->|HTTP محلی یا HTTPS تولید| Ingress[Nginx / ورودی TLS در تولید]
+    Ingress -->|SPA و assets| React[React + Vite + Tailwind]
+    Ingress -->|REST / admin / static| API[Gunicorn + Django REST Framework]
+    React -->|JSON / multipart + JWT| Ingress
+    API --> Accounts[Accounts]
+    API --> Directory[Directory]
+    API --> Tickets[Tickets]
+    API --> FAQ[FAQ]
+    Tickets --> Notifications[Notifications]
+    API --> Reporting[Reporting]
+    API --> Audit[Audit]
+    Accounts & Directory & Tickets & FAQ & Notifications & Reporting & Audit --> DB[(PostgreSQL 17)]
+    FAQ & Tickets --> Media[(Private media volume)]
+    FAQ & Tickets -. optional .-> Scanner[ClamAV]
+```
 
 ## مرزهای معماری
 
@@ -40,7 +49,8 @@
 ```text
 Ticketing/
 ├── Ticketing-Backend/
-│   ├── compose.yaml        # محل پیشنهادی در فاز زیرساخت
+│   ├── compose.yaml        # اجرای محلی و یکپارچه
+│   ├── compose.production.yaml # ورودی TLS آینده
 │   ├── Dockerfile          # تصویر بک‌اند
 │   └── README.md           # راهنمای یکپارچهٔ اجرا، دادهٔ اولیه و API
 └── Ticketing-Frontend/
@@ -56,10 +66,10 @@ Compose در ریشهٔ بک‌اند قرار دارد. build context بک‌ا
 | `backend` و `media_data` | Django، API و فایل‌های تحت کنترل دسترسی؛ volume مدیا فقط در اختیار بک‌اند |
 | `frontend` | build با `npm ci` و `npm run build` در stage ساخت؛ سرو کردن SPA و reverse proxy مسیرهای `/api/`، `/admin/` و `/static/` به بک‌اند، بدون SPA fallback روی آن مسیرها |
 
-پیشنهاد اجرا این است که migration پس از سالم‌شدن DB در یک مرحلهٔ یک‌باره اجرا شود. پس از آن readiness بک‌اند و پاسخ SPA کنترل می‌شوند. فایل‌های admin static از خروجی `collectstatic` سرو می‌شوند. فایل‌های media از مسیر عمومی وب‌سرور سرو نمی‌شوند. رمز دیتابیس، کلید Django و کلید JWT از محیط خوانده می‌شوند و یک `.env.example` فقط نام متغیرها و مقادیر نمونه خواهد داشت. PostgreSQL و پورت داخلی Django در اجرای عادی روی میزبان منتشر نمی‌شوند. برای توسعهٔ محلی نیز Vite می‌تواند همان مسیرهای API را به Django پروکسی کند.
+Compose پس از سالم‌شدن DB سرویس یک‌بارمصرف migration را اجرا می‌کند. سپس readiness بک‌اند و پاسخ SPA کنترل می‌شوند. فایل‌های admin static از خروجی `collectstatic` سرو می‌شوند. فایل‌های media از مسیر عمومی وب‌سرور سرو نمی‌شوند. رمز دیتابیس، کلید Django و کلید JWT از محیط خوانده می‌شوند و `.env.example` فقط نام متغیرها و مقادیر نمونه دارد. PostgreSQL و پورت داخلی Django روی میزبان منتشر نمی‌شوند. در توسعه Vite همان مسیرهای API را پروکسی می‌کند.
 
 ## وابستگی‌ها و منابع قرارداد
 
-- بک‌اند پیشنهادی شامل Python 3.13، Django 5.2 LTS، Django REST Framework، PostgreSQL با درایور `psycopg`، Simple JWT با blacklist و drf-spectacular است. اعتبارسنجی PDF با parser و تصاویر با Pillow، سرور WSGI و شیوهٔ سرو admin static در فاز مربوط انتخاب و پین می‌شوند. Django Admin جزو Django است. سازگاری و بسته‌های دقیق با نصب و تست در فاز پایه تعیین می‌شوند.
-- فرانت‌اند وابستگی‌های فعلی را حفظ می‌کند. React Router برای مسیرها در فاز مربوط اضافه می‌شود. Fetch، FormData و React Context برای کلاینت API، ارسال فایل و session کافی‌اند. ابزار تست در مرحلهٔ افزودن تست‌ها انتخاب و پین می‌شود.
-- [طرح دیتابیس](database-design.md)، [قرارداد API](api-contract.md) و [برنامهٔ اجرا](implementation-plan.md) جزئیات دامنه و تحویل‌ها را مشخص می‌کنند. پس از پیاده‌سازی، schema تولیدی [drf-spectacular](https://drf-spectacular.readthedocs.io/en/latest/readme.html) قرارداد اجرایی خواهد بود.
+- بک‌اند از Django REST Framework، `psycopg`، Simple JWT با blacklist، drf-spectacular، Gunicorn، WhiteNoise و Django Daisy استفاده می‌کند. Pillow، pypdf و FFmpeg در اعتبارسنجی فایل نقش دارند.
+- فرانت‌اند از React Router، Fetch، FormData، XMLHttpRequest برای پیشرفت آپلود و یک store نشست با `useSyncExternalStore` استفاده می‌کند. آزمون واحد Node و Playwright رفتار رابط را بررسی می‌کنند.
+- [طرح دیتابیس و ERD](database-design.md)، [قرارداد API](api-contract.md)، [راهبرد کش](caching.md) و [گزارش اسپرینت](sprint-3.md) جزئیات نسخهٔ نهایی را مشخص می‌کنند. schema تولیدی [drf-spectacular](https://drf-spectacular.readthedocs.io/en/latest/readme.html) قرارداد اجرایی است.
