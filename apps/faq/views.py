@@ -1,63 +1,11 @@
-from urllib.parse import urlsplit, urlunsplit
-
 from django.db.models import Count, Exists, OuterRef, Q
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers
-from rest_framework.exceptions import NotFound, ValidationError
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 
-from config.api_errors import RequestError
-
 from .models import FAQAnswer, FAQCategory, FAQPost
+from .pagination import FAQPagination
 from .serializers import FAQCategorySerializer, FAQPostDetailSerializer, FAQPostSerializer
-
-
-class FAQPagination(PageNumberPagination):
-    page_size = 20
-    page_size_query_param = "page_size"
-    max_page_size = 100
-
-    def get_schema_operation_parameters(self, view):
-        parameters = super().get_schema_operation_parameters(view)
-        for parameter in parameters:
-            parameter["schema"]["minimum"] = 1
-            if parameter["name"] == self.page_size_query_param:
-                parameter["schema"].update(maximum=self.max_page_size, default=self.page_size)
-        return parameters
-
-    def paginate_queryset(self, queryset, request, view=None):
-        try:
-            if "page" in request.query_params:
-                serializers.IntegerField(min_value=1).run_validation(request.query_params["page"])
-        except ValidationError as exc:
-            raise RequestError(400, "invalid_page", "Page must be a positive integer.") from exc
-        try:
-            return super().paginate_queryset(queryset, request, view)
-        except NotFound as exc:
-            raise RequestError(400, "invalid_page", "Page does not exist.") from exc
-
-    def get_page_size(self, request):
-        if self.page_size_query_param not in request.query_params:
-            return self.page_size
-        try:
-            return serializers.IntegerField(min_value=1, max_value=self.max_page_size).run_validation(
-                request.query_params[self.page_size_query_param],
-            )
-        except ValidationError as exc:
-            raise ValidationError({"page_size": exc.detail}) from exc
-
-    def get_next_link(self):
-        return self._relative(super().get_next_link())
-
-    def get_previous_link(self):
-        return self._relative(super().get_previous_link())
-
-    @staticmethod
-    def _relative(link):
-        if link:
-            parts = urlsplit(link)
-            return urlunsplit(("", "", parts.path, parts.query, ""))
 
 
 class FAQFilterSerializer(serializers.Serializer):

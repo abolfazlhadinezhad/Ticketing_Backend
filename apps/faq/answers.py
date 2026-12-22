@@ -15,7 +15,7 @@ from .file_validation import safe_download_name, validate_file
 from .guest_votes import guest_voter, set_guest_voter
 from .models import FAQAnswer, FAQAttachment, FAQPost
 from .serializers import FAQAnswerSerializer
-from .views import FAQPagination
+from .pagination import FAQPagination
 
 
 class CanWriteFAQAnswer(BasePermission):
