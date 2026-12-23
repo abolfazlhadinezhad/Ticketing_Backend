@@ -7,7 +7,7 @@ body.font-cantarell {
 
 #sidebar > a:first-of-type {
     padding-inline: 1rem;
-    font-weight: 700;
+    font-weight: 900;
 }
 
 .dashboard-chart-column {
@@ -57,3 +57,5 @@ html[data-theme="light"] #sidebar {
     background: #153a31;
     color: #f4ede0;
 }
+
+body h1, body h2 { font-weight: 800; }

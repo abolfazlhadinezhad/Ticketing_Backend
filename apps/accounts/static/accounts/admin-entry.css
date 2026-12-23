@@ -15,7 +15,7 @@ header {
   color: #f4ede0;
   background: #153a31;
   border-bottom: 1px solid #396557;
-  font-weight: 700;
+  font-weight: 800;
 }
 main {
   display: grid;
@@ -35,9 +35,9 @@ main {
 }
 .intro { padding: clamp(1.45rem, 5vw, 2.45rem); border-bottom: 1px solid #d8d9cb; }
 .intro p { color: #52635b; font-size: .9rem; margin: 0 0 .45rem; }
-h1 { margin: 0; font-size: clamp(1.55rem, 5vw, 2.1rem); line-height: 1.3; }
+h1 { font-weight: 900; margin: 0; font-size: clamp(1.55rem, 5vw, 2.1rem); line-height: 1.3; }
 form { padding: clamp(1.45rem, 5vw, 2.45rem); }
-label { display: block; font-weight: 700; margin-bottom: .35rem; }
+label { display: block; font-weight: 800; margin-bottom: .35rem; }
 input, button { font: inherit; }
 input {
   min-width: 0;
@@ -68,7 +68,7 @@ input {
   border-radius: .75rem;
   background: #174e42;
   color: #fff;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
 }
 .submit:hover { background: #153a31; }

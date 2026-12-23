@@ -13,3 +13,17 @@
     font-weight: 700;
     font-display: swap;
 }
+
+@font-face {
+    font-family: "Yekan Bakh FaNum";
+    src: url("fonts/yekan-bakh-fanum-heavy.ttf") format("truetype");
+    font-weight: 800;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Yekan Bakh FaNum";
+    src: url("fonts/yekan-bakh-fanum-fat.ttf") format("truetype");
+    font-weight: 900;
+    font-display: swap;
+}
