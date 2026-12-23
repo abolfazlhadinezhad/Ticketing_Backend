@@ -1,4 +1,3 @@
-from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -14,10 +13,11 @@ from .models import Notification
 class NotificationOutput(serializers.ModelSerializer):
     link = serializers.SerializerMethodField()
     body = serializers.CharField(source="title", read_only=True)
+    subject = serializers.CharField(source="event.ticket.subject", read_only=True)
 
     class Meta:
         model = Notification
-        fields = ("id", "kind", "title", "body", "link", "created_at", "read_at")
+        fields = ("id", "kind", "title", "body", "subject", "link", "created_at", "read_at")
 
     def get_link(self, notification) -> str:
         return f"/app/tickets/{notification.event.ticket_id}"
@@ -42,7 +42,7 @@ class Notifications(generics.ListAPIView):
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
-        result = own_notifications(self.request.user).select_related("event").order_by("-created_at", "id")
+        result = own_notifications(self.request.user).select_related("event__ticket").order_by("-created_at", "id")
         unread = self.request.query_params.get("unread")
         if unread is not None:
             result = result.filter(read_at__isnull=serializers.BooleanField().run_validation(unread))
@@ -56,23 +56,13 @@ class UnreadCount(generics.GenericAPIView):
         return Response({"unread_count": own_notifications(request.user).filter(read_at__isnull=True).count()})
 
 
-class MarkRead(generics.GenericAPIView):
-    serializer_class = NotificationOutput
+class TicketOpened(generics.GenericAPIView):
+    serializer_class = serializers.Serializer
 
-    @extend_schema(request=None, responses=NotificationOutput)
-    @transaction.atomic
+    @extend_schema(request=None, responses={204: None})
     def post(self, request, pk):
-        item = get_object_or_404(own_notifications(request.user).select_for_update(of=("self",)), pk=pk)
-        if item.read_at is None:
-            item.read_at = timezone.now()
-            item.save(update_fields=["read_at"])
-        return Response(self.get_serializer(item).data)
-
-
-class MarkAllRead(generics.GenericAPIView):
-    serializer_class = UnreadOutput
-
-    @extend_schema(request=None, responses=UnreadOutput)
-    def post(self, request):
-        own_notifications(request.user).filter(read_at__isnull=True).update(read_at=timezone.now())
-        return Response({"unread_count": own_notifications(request.user).filter(read_at__isnull=True).count()})
+        ticket = get_object_or_404(Ticket.objects.visible_to(request.user), pk=pk)
+        own_notifications(request.user).filter(
+            event__ticket=ticket, read_at__isnull=True,
+        ).update(read_at=timezone.now())
+        return Response(status=204)

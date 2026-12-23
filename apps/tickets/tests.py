@@ -342,17 +342,25 @@ class TicketTests(APITestCase):
         self.assertEqual(self.client.get(count).data["unread_count"], 1)
         item = self.client.get(inbox, {"unread": "true"}).data["results"][0]
         self.assertEqual(item["link"], f"/app/tickets/{ticket['id']}")
-        read = reverse("notification-read", args=[item["id"]])
-        first = self.client.post(read).data["read_at"]
-        self.assertEqual(self.client.post(read).data["read_at"], first)
+        opened = reverse("notification-ticket-opened", args=[ticket["id"]])
+        self.assertEqual(self.client.get(count).data["unread_count"], 1)
         self.as_user(self.colleague)
-        self.assertEqual(self.client.post(read).status_code, 404)
-        self.assertEqual(self.client.get(inbox).data["count"], 0)
+        self.assertEqual(self.client.post(opened).status_code, 404)
         self.as_user(self.owner)
         self.client.post(reverse("ticket-messages", args=[ticket["id"]]), {"body": "Additional details"}, format="json")
+        self.create(assignee_id=self.supporter.id)
         self.as_user(self.supporter)
+        self.assertEqual(self.client.get(count).data["unread_count"], 3)
+        self.assertEqual(self.client.post(opened).status_code, 204)
         self.assertEqual(self.client.get(count).data["unread_count"], 1)
-        self.assertEqual(self.client.post(reverse("notification-read-all")).data["unread_count"], 0)
+        first = self.client.get(inbox, {"unread": "false"}).data["results"]
+        self.assertEqual(len(first), 2)
+        self.assertEqual(self.client.post(opened).status_code, 204)
+        self.assertEqual(self.client.get(inbox, {"unread": "false"}).data["results"], first)
+        self.as_user(self.owner)
+        self.client.post(reverse("ticket-messages", args=[ticket["id"]]), {"body": "New reply"}, format="json")
+        self.as_user(self.supporter)
+        self.assertEqual(self.client.get(count).data["unread_count"], 2)
 
     def test_native_admin_can_remove_private_attachment_and_preserves_audit(self):
         from apps.audit.models import AuditLog

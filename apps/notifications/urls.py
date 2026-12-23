@@ -1,11 +1,10 @@
 from django.urls import path
 
-from .api import MarkAllRead, MarkRead, Notifications, UnreadCount
+from .api import Notifications, TicketOpened, UnreadCount
 
 
 urlpatterns = [
     path("", Notifications.as_view(), name="notification-list"),
     path("unread-count/", UnreadCount.as_view(), name="notification-count"),
-    path("read-all/", MarkAllRead.as_view(), name="notification-read-all"),
-    path("<uuid:pk>/read/", MarkRead.as_view(), name="notification-read"),
+    path("tickets/<uuid:pk>/opened/", TicketOpened.as_view(), name="notification-ticket-opened"),
 ]
