@@ -20,6 +20,15 @@ TRANSITIONS = {
 CONVERSATION = {Status.OPEN, Status.IN_PROGRESS, Status.WAITING_FOR_STUDENT}
 
 
+def feedback_closure(ticket):
+    if ticket.status != Status.CLOSED:
+        return None
+    closed = ticket.events.filter(kind=TicketEvent.Kind.CLOSED).select_related("actor").last()
+    if closed and closed.actor and closed.actor.role in (Role.STUDENT, Role.SUPPORTER):
+        return closed
+    return None
+
+
 def allowed_actions(ticket, user):
     owner = ticket.created_by_id == user.pk
     admin = user.role == Role.ADMIN and user.is_staff
@@ -35,7 +44,8 @@ def allowed_actions(ticket, user):
         if admin:
             actions.append("ASSIGN")
     elif owner and user.role == Role.STUDENT:
-        actions.append("FEEDBACK")
+        if not ticket.feedback_entries.exists() and feedback_closure(ticket):
+            actions.append("FEEDBACK")
     return actions
 
 

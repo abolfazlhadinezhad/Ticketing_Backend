@@ -8,7 +8,8 @@ from apps.accounts.models import Role
 from config.api_errors import RequestError
 
 from .api import TicketObject
-from .models import Status, TicketEvent, TicketFeedback
+from .models import Status, TicketFeedback
+from .workflow import feedback_closure
 
 
 TAGS = {
@@ -46,7 +47,7 @@ class Feedback(TicketObject, generics.GenericAPIView):
             raise PermissionDenied()
         return Response(self.get_serializer(ticket.feedback_entries.all(), many=True).data)
 
-    @extend_schema(request=FeedbackInput, responses={201: FeedbackOutput, 200: FeedbackOutput})
+    @extend_schema(request=FeedbackInput, responses={201: FeedbackOutput, 409: None})
     @transaction.atomic
     def put(self, request, *args, **kwargs):
         ticket = self.ticket(lock=True)
@@ -54,22 +55,23 @@ class Feedback(TicketObject, generics.GenericAPIView):
             raise PermissionDenied()
         if ticket.status != Status.CLOSED:
             raise RequestError(409, "feedback_requires_closed", "Close the ticket before leaving feedback.")
+        # The ticket row stays locked across the check and insert, including legacy cycles.
+        if ticket.feedback_entries.exists():
+            raise RequestError(409, "feedback_already_submitted", "Feedback has already been submitted.")
+        closed = feedback_closure(ticket)
+        if closed is None:
+            raise PermissionDenied()
         form = FeedbackInput(data=request.data)
         form.is_valid(raise_exception=True)
-        closed = ticket.events.filter(kind=TicketEvent.Kind.CLOSED).last()
-        snapshot = closed.data if closed else {}
-        team = snapshot.get("team") or {}
-        assignee = snapshot.get("assignee") or {}
-        feedback, created = ticket.feedback_entries.get_or_create(
-            cycle=ticket.handling_cycle,
-            defaults={"student": request.user, "team_id": team.get("id", ticket.assigned_team_id),
-                      "supporter_id": assignee.get("id", ticket.assignee_id), **form.validated_data},
+        team = closed.data.get("team") or {}
+        assignee = closed.data.get("assignee") or {}
+        feedback = ticket.feedback_entries.create(
+            cycle=ticket.handling_cycle, student=request.user,
+            team_id=team.get("id", ticket.assigned_team_id),
+            supporter_id=assignee.get("id", ticket.assignee_id),
+            **form.validated_data,
         )
-        if not created:
-            for field, value in form.validated_data.items():
-                setattr(feedback, field, value)
-            feedback.save()
-        return Response(self.get_serializer(feedback).data, status=201 if created else 200)
+        return Response(self.get_serializer(feedback).data, status=201)
 
 
 class Reopen(TicketObject, generics.GenericAPIView):

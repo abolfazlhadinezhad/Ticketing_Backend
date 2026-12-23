@@ -280,7 +280,10 @@ class TicketTests(APITestCase):
         self.assertEqual(self.client.post(endpoint("reopen")).status_code, 403)
         self.as_user(self.owner)
         self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 201)
-        self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 200)
+        duplicate = self.client.put(endpoint("feedback"), {"rating": 1}, format="json")
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(TicketFeedback.objects.get(ticket_id=ticket["id"]).rating, 5)
+        self.assertNotIn("FEEDBACK", self.client.get(endpoint("detail")).data["allowed_actions"])
         self.assertEqual(TicketFeedback.objects.get(ticket_id=ticket["id"]).supporter_id, self.supporter.id)
         self.assertEqual(self.client.post(endpoint("reopen")).status_code, 409)
         detail = self.client.get(endpoint("detail")).data
@@ -298,6 +301,20 @@ class TicketTests(APITestCase):
         self.assertEqual(self.client.post(status, {"status": "OPEN"}, format="json").status_code, 403)
         detail = self.client.get(reverse("ticket-detail", args=[ticket["id"]])).data
         self.assertEqual(detail["allowed_actions"], ["FEEDBACK"])
+        feedback = reverse("ticket-feedback", args=[ticket["id"]])
+        self.assertEqual(self.client.put(feedback, {"rating": 4}, format="json").status_code, 201)
+
+    def test_admin_closure_does_not_enable_student_feedback(self):
+        ticket = self.create(assignee_id=self.supporter.id)
+        self.as_user(self.admin)
+        status = reverse("ticket-status", args=[ticket["id"]])
+        for value in ("RESOLVED", "CLOSED"):
+            self.assertEqual(self.client.post(status, {"status": value}, format="json").status_code, 200)
+        self.as_user(self.owner)
+        feedback = reverse("ticket-feedback", args=[ticket["id"]])
+        self.assertEqual(self.client.put(feedback, {"rating": 4}, format="json").status_code, 403)
+        detail = self.client.get(reverse("ticket-detail", args=[ticket["id"]])).data
+        self.assertNotIn("FEEDBACK", detail["allowed_actions"])
 
     def test_saved_replies_enforce_personal_and_team_scope(self):
         listing = reverse("saved-reply-list")
