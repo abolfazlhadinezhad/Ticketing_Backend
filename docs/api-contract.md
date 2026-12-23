@@ -77,8 +77,8 @@
 | `POST /tickets/{ticket_id}/transfer/` | `{system_id,section_id,subsection_id,assignee_id?,reason}`؛ دلیل کوتاه و اجباری | `204`؛ مجوز فرستنده ممکن است با انتقال پایان یابد |
 | `GET /tickets/{ticket_id}/attachments/{attachment_id}/download/` | Bearer؛ فایل باید متعلق به یکی از پیام‌های همان تیکت باشد | `200` stream باینری؛ `Content-Disposition: attachment`، `X-Content-Type-Options: nosniff` و `Cache-Control: private, no-store` |
 | `GET /tickets/{ticket_id}/feedback/` | ثبت‌کننده یا مدیر | `200` آرایهٔ بازخوردهای چرخه‌ها |
-| `PUT /tickets/{ticket_id}/feedback/` | `{rating,comment,tags}`؛ دانشجوی مالک، پس از بسته‌شدن | `201` برای ثبت اول یا `200` برای ویرایش، با `TicketFeedback` |
-| `POST /tickets/{ticket_id}/reopen/` | دانشجوی مالک، حداکثر دو بار برای هر تیکت | `204` چرخهٔ جدید، بازخورد قبلی محفوظ |
+| `PUT /tickets/{ticket_id}/feedback/` | `{rating,comment,tags}`؛ دانشجوی مالک پس از بستن توسط دانشجو یا پشتیبان | `201` ثبت قطعی، `409` برای تیکت باز یا ثبت تکراری، `403` برای نقش یا بستن غیرمجاز |
+| `POST /tickets/{ticket_id}/reopen/` | فقط برای سازگاری با نسخهٔ قبلی | `409 reopen_unavailable` برای مالک دانشجو، بدون تغییر وضعیت |
 | `POST /tickets/{ticket_id}/messages/read/` | `{message_ids: []}` تا ۱۰۰ شناسهٔ قابل مشاهده | `204`، زمان اولین مشاهده حفظ می‌شود |
 | `GET/POST /tickets/saved-replies/` | `q,category,ticket_id` برای فهرست مجاز، پشتیبان برای پاسخ شخصی، مدیر برای تیم | فهرست صفحه‌دار یا `201` |
 | `GET/PATCH/DELETE /tickets/saved-replies/{id}/` | دامنهٔ پاسخ شخصی و مشترک | دریافت، ویرایش یا حذف طبق مجوز |
@@ -97,7 +97,7 @@
 
 `route` شامل `system,section,subsection` و هر جزء از نوع `{id,name}` است. `assigned_team` از نوع `{id,name}` و `assignee` از نوع `PersonSummary` یا null است. enum اولویت `LOW`، `NORMAL`، `HIGH` و `URGENT` است. مقادیر `author_kind` پیام در [طرح دیتابیس](database-design.md) آمده‌اند. رخدادهای ایجاد و بستن snapshot مسیر، تیم و مسئول همان لحظه را نگه می‌دارند تا گزارش پس از تغییر مسیریابی نیز قابل محاسبه بماند.
 
-گذارهای پشتیبان مجاز یا مدیر شامل `OPEN → IN_PROGRESS, WAITING_FOR_STUDENT, RESOLVED`، `IN_PROGRESS → WAITING_FOR_STUDENT, RESOLVED`، `WAITING_FOR_STUDENT → IN_PROGRESS, RESOLVED` و `RESOLVED → IN_PROGRESS, CLOSED` هستند. ثبت‌کننده از هر وضعیت غیربسته می‌تواند تیکت را ببندد. مالک دانشجو می‌تواند حداکثر دو بار تیکت بسته را به `OPEN` برگرداند. بازخورد چرخهٔ قبلی در تاریخچه می‌ماند. تکرار درخواست بستن رخداد تکراری ایجاد نمی‌کند.
+گذارهای پشتیبان مجاز یا مدیر شامل `OPEN → IN_PROGRESS, WAITING_FOR_STUDENT, RESOLVED`، `IN_PROGRESS → WAITING_FOR_STUDENT, RESOLVED`، `WAITING_FOR_STUDENT → IN_PROGRESS, RESOLVED` و `RESOLVED → IN_PROGRESS, CLOSED` هستند. ثبت‌کننده از هر وضعیت غیربسته می‌تواند تیکت را ببندد. وضعیت `CLOSED` نهایی است. هر تیکت فقط یک بازخورد غیرقابل‌ویرایش می‌پذیرد. سوابق قبلی حفظ می‌شوند. تکرار درخواست بستن رخداد تکراری ایجاد نمی‌کند.
 
 عنوان تیکت پس از trim باید ۱ تا ۲۰۰ کاراکتر، متن پیام ۱ تا ۱۰٬۰۰۰ و دلیل انتقال ۱ تا ۵۰۰ کاراکتر باشد. در ایجاد تیکت حذف `assignee_id` به معنای ارسال گروهی و حذف `priority` به معنای `NORMAL` است. در multipart، فیلد مسئول اختیاری در صورت انتخاب‌نشدن ارسال نمی‌شود.
 
@@ -131,10 +131,9 @@
 
 | روش و مسیر | ورودی | پاسخ |
 |---|---|---|
-| `GET /notifications/` | `unread=true\|false` اختیاری و صفحه‌بندی | `200`، فهرست `{id,kind,title,body,link,created_at,read_at}` برای کاربر جاری |
+| `GET /notifications/` | `unread=true\|false` اختیاری و صفحه‌بندی | `200`، فهرست `{id,kind,title,subject,body,link,created_at,read_at}` برای کاربر جاری |
 | `GET /notifications/unread-count/` | — | `200 {unread_count}` |
-| `POST /notifications/{notification_id}/read/` | بدون بدنه | `200` اعلان و زمان اولین خواندن |
-| `POST /notifications/read-all/` | بدون بدنه | `200 {unread_count}` |
+| `POST /notifications/tickets/{ticket_id}/opened/` | پس از نمایش موفق جزئیات | `204`، ثبت اولین خواندن اعلان‌های همان تیکت برای کاربر جاری، `404` برای تیکت خارج از دسترس |
 | `GET /admin/analytics/overview/` | `date_from,date_to` از نوع تاریخ | کارت وضعیت‌ها، توزیع اولویت و ساختار، روند روزانه و آمار بازخورد |
 | `GET /admin/analytics/reviews/` | همان بازه و صفحه‌بندی | نقدهای متنی در بازه |
 | `GET /admin/audit/` | صفحه‌بندی، فقط مدیر | رخدادهای مدیریتی و شناسهٔ موجودیت |
