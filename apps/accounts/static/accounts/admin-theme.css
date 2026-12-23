@@ -13,3 +13,47 @@ body.font-cantarell {
 .dashboard-chart-column {
     min-inline-size: 5rem;
 }
+
+html[data-theme="light"] {
+    --color-base-100: #fff;
+    --color-base-200: #f8f6ef;
+    --color-base-300: #d8d9cb;
+    --color-base-content: #172923;
+    --color-primary: #174e42;
+    --color-primary-content: #fff;
+    --color-secondary: #efcc97;
+    --color-secondary-content: #153a31;
+    --color-accent: #286859;
+    --color-accent-content: #fff;
+}
+html[data-theme="dark"] {
+    --color-base-100: #153a31;
+    --color-base-200: #102a24;
+    --color-base-300: #31574e;
+    --color-primary: #efcc97;
+    --color-primary-content: #153a31;
+}
+html[data-theme] {
+    --radius-box: 1rem;
+    --radius-field: .7rem;
+}
+#sidebar > a:first-of-type {
+    background: linear-gradient(110deg, #286859, #153a31);
+    color: #fff;
+    border-bottom: 3px solid #efcc97;
+}
+#sidebar > a:first-of-type * { color: inherit; }
+#sidebar .menu li > a { min-height: 2.75rem; border-radius: .7rem; }
+#sidebar .menu li > a:hover { background-color: #efcc9738; }
+body :is(button, input, select, textarea) { font-family: inherit; }
+
+html[data-theme="light"] #sidebar {
+    --color-base-content: #f4ede0;
+    --color-base-100: #153a31;
+    --color-base-200: #174e42;
+    --color-base-300: #396557;
+    --color-primary: #efcc97;
+    --color-primary-content: #153a31;
+    background: #153a31;
+    color: #f4ede0;
+}
