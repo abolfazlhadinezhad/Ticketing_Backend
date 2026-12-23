@@ -36,8 +36,6 @@ def allowed_actions(ticket, user):
             actions.append("ASSIGN")
     elif owner and user.role == Role.STUDENT:
         actions.append("FEEDBACK")
-        if ticket.handling_cycle < 3:
-            actions.append("REOPEN")
     return actions
 
 

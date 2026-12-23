@@ -267,7 +267,7 @@ class TicketTests(APITestCase):
         self.as_user(self.owner)
         self.assertEqual(self.client.get(messages).data["results"][0]["read_at"], timestamp)
 
-    def test_feedback_attribution_and_limited_reopening_preserve_cycles(self):
+    def test_feedback_attribution_and_permanent_closure(self):
         from .models import TicketFeedback
 
         ticket = self.create(assignee_id=self.supporter.id)
@@ -282,16 +282,22 @@ class TicketTests(APITestCase):
         self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 201)
         self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 200)
         self.assertEqual(TicketFeedback.objects.get(ticket_id=ticket["id"]).supporter_id, self.supporter.id)
-        for _ in range(2):
-            self.assertEqual(self.client.post(endpoint("reopen")).status_code, 204)
-            self.assertEqual(self.client.get(endpoint("detail")).data["status"], "OPEN")
-            self.client.post(endpoint("status"), {"status": "CLOSED"}, format="json")
-        previous = self.client.get(endpoint("feedback")).data[0]
-        self.assertEqual(previous["cycle"], 1)
-        self.assertFalse(previous["active"])
         self.assertEqual(self.client.post(endpoint("reopen")).status_code, 409)
-        self.assertEqual(self.client.put(endpoint("feedback"), payload, format="json").status_code, 201)
-        self.assertEqual(TicketFeedback.objects.filter(ticket_id=ticket["id"], active=True).count(), 1)
+        detail = self.client.get(endpoint("detail")).data
+        self.assertEqual(detail["status"], "CLOSED")
+        self.assertNotIn("REOPEN", detail["allowed_actions"])
+
+    def test_supporter_closure_is_final(self):
+        ticket = self.create(assignee_id=self.supporter.id)
+        self.as_user(self.supporter)
+        status = reverse("ticket-status", args=[ticket["id"]])
+        for value in ("RESOLVED", "CLOSED"):
+            self.assertEqual(self.client.post(status, {"status": value}, format="json").status_code, 200)
+        self.as_user(self.owner)
+        self.assertEqual(self.client.post(reverse("ticket-reopen", args=[ticket["id"]])).status_code, 409)
+        self.assertEqual(self.client.post(status, {"status": "OPEN"}, format="json").status_code, 403)
+        detail = self.client.get(reverse("ticket-detail", args=[ticket["id"]])).data
+        self.assertEqual(detail["allowed_actions"], ["FEEDBACK"])
 
     def test_saved_replies_enforce_personal_and_team_scope(self):
         listing = reverse("saved-reply-list")

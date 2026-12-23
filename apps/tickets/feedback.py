@@ -1,5 +1,4 @@
 from django.db import transaction
-from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers
 from rest_framework.exceptions import PermissionDenied
@@ -10,7 +9,6 @@ from config.api_errors import RequestError
 
 from .api import TicketObject
 from .models import Status, TicketEvent, TicketFeedback
-from .workflow import record
 
 
 TAGS = {
@@ -77,18 +75,10 @@ class Feedback(TicketObject, generics.GenericAPIView):
 class Reopen(TicketObject, generics.GenericAPIView):
     serializer_class = serializers.Serializer
 
-    @extend_schema(request=None, responses={204: None})
+    @extend_schema(request=None, responses={409: None})
     @transaction.atomic
     def post(self, request, *args, **kwargs):
         ticket = self.ticket(lock=True)
         if request.user.pk != ticket.created_by_id or request.user.role != Role.STUDENT:
             raise PermissionDenied()
-        if ticket.status != Status.CLOSED or ticket.handling_cycle >= 3:
-            raise RequestError(409, "reopen_unavailable", "This ticket cannot be reopened again.")
-        ticket.feedback_entries.filter(active=True).update(active=False, updated_at=timezone.now())
-        ticket.handling_cycle += 1
-        ticket.status = Status.OPEN
-        ticket.closed_at = None
-        ticket.save(update_fields=["handling_cycle", "status", "closed_at", "updated_at"])
-        record(ticket, request.user, TicketEvent.Kind.REOPENED, {"cycle": ticket.handling_cycle}, notify="team")
-        return Response(status=204)
+        raise RequestError(409, "reopen_unavailable", "Closed tickets cannot be reopened.")
