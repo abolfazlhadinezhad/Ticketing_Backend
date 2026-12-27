@@ -1,0 +1,32 @@
+{% extends "admin/object_history.html" %}
+{% load jalali_dates %}
+{% block content %}
+<section class="ticket-editor">
+  <h1>{{ title }}</h1>
+  {% if action_list %}
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th>زمان عملیات</th><th>کاربر</th><th>تغییرات</th></tr></thead>
+        <tbody>
+          {% for action in action_list %}
+            <tr><td><bdi dir="ltr">{{ action.action_time|jalali }}</bdi></td><td>{{ action.user }}</td><td>{{ action.get_change_message }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pagination_required %}
+      <nav class="support-links" aria-label="صفحه‌های تاریخچه">
+        {% for number in page_range %}
+          {% if number == action_list.paginator.ELLIPSIS or number == action_list.number %}
+            <span>{{ number }}</span>
+          {% else %}
+            <a href="?{{ page_var }}={{ number }}">{{ number }}</a>
+          {% endif %}
+        {% endfor %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p>تغییری برای این مورد ثبت نشده است.</p>
+  {% endif %}
+</section>
+{% endblock %}

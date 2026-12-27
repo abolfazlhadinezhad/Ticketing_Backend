@@ -1,4 +1,5 @@
 {% extends "admin/base_site.html" %}
+{% load static jalali_dates %}
 {% block content %}
 <section class="ticket-editor">
   <a href="{% url 'admin:tickets_ticket_changelist' %}">بازگشت به تیکت‌ها</a>
@@ -7,7 +8,7 @@
     <p>{{ ticket.created_by }} · {{ ticket.section }} · {{ ticket.assigned_team }} · {{ ticket.get_status_display }} · اولویت {{ ticket.get_priority_display }}</p>
     <h2>گفت‌وگو</h2>
     {% for item in conversation %}
-      <article><strong>{{ item.author }} · {{ item.get_author_kind_display }}</strong> · {{ item.created_at|date:"Y/m/d H:i" }}
+      <article><strong>{{ item.author }} · {{ item.get_author_kind_display }}</strong> · {{ item.created_at|jalali }}
         {{ item.body|linebreaks }}
         {% for file in item.attachments.all %}
           <a href="{% url 'admin:tickets_attachment_download' file.pk %}">{{ file.original_name }}</a>
@@ -15,13 +16,15 @@
       </article>
     {% empty %}پیامی ثبت نشده است.{% endfor %}
     <details><summary>سابقهٔ رسیدگی</summary>
-      {% for event in events %}<p>{{ event.created_at|date:"Y/m/d H:i" }} · {{ event.actor|default:"سامانه" }} · {{ event.get_kind_display }}</p>{% endfor %}
+      {% for event in events %}<p>{{ event.created_at|jalali }} · {{ event.actor|default:"سامانه" }} · {{ event.get_kind_display }}</p>{% endfor %}
     </details>
   {% endif %}
   {% if form %}
-    <form method="post">{% csrf_token %}{{ form.as_div }}
+    <form method="post" id="ticket-editor">{% csrf_token %}{{ form.as_div }}
       <button class="btn btn-primary" type="submit">{% if ticket %}ذخیرهٔ تغییرات{% else %}ثبت تیکت{% endif %}</button>
     </form>
+    {{ form.route_options|json_script:"ticket-routes" }}
+    <script defer src="{% static 'accounts/ticket-routes.js' %}"></script>
   {% endif %}
 </section>
 {% endblock %}

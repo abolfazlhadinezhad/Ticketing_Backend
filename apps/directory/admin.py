@@ -3,10 +3,11 @@ from django.utils import timezone
 
 from apps.audit.service import AuditedAdmin
 
+from config.jalali import JalaliDates
 from .models import Section, Subsection, SupportAssignment, SupportTeam, TeamMembership, UniversitySystem
 
 
-class RetainedAdmin(AuditedAdmin, admin.ModelAdmin):
+class RetainedAdmin(JalaliDates, AuditedAdmin, admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
@@ -36,7 +37,7 @@ class SupportTeamAdmin(RetainedAdmin):
 
 @admin.register(TeamMembership)
 class TeamMembershipAdmin(RetainedAdmin):
-    list_display = ("team", "supporter", "is_active", "joined_at")
+    list_display = ("team", "supporter", "is_active", "jalali_joined_at")
     list_filter = ("team", "is_active")
     search_fields = ("team__name", "supporter__display_name")
     autocomplete_fields = ("team",)
@@ -47,13 +48,13 @@ class TeamMembershipAdmin(RetainedAdmin):
 
 @admin.register(SupportAssignment)
 class SupportAssignmentAdmin(RetainedAdmin):
-    list_display = ("team", "section", "subsection", "dispatch_order", "started_at", "ended_at")
+    list_display = ("team", "section", "subsection", "dispatch_order", "jalali_started_at", "jalali_ended_at")
     list_filter = ("team", "ended_at")
     autocomplete_fields = ("team", "section", "subsection")
     actions = ("end_assignments",)
 
     def get_readonly_fields(self, request, obj=None):
-        return ("team", "section", "subsection", "dispatch_order", "started_at", "ended_at") if obj else ()
+        return ("team", "section", "subsection", "dispatch_order", "jalali_started_at", "jalali_ended_at") if obj else ()
 
     @admin.action(description="پایان ارجاع‌های انتخاب‌شده", permissions=["change"])
     def end_assignments(self, request, queryset):

@@ -1,28 +1,15 @@
 {% extends "admin/index.html" %}
+{% load jalali_dates %}
 {% block content %}
+{% localize_charts dashboard %}
 <nav class="support-links">
   {% if perms.accounts.add_user and user.is_superuser %}<a class="btn btn-primary" href="{% url 'admin:accounts_user_add' %}">افزودن دانشجو، پشتیبان یا مدیر</a>{% endif %}
   {% if perms.tickets.add_ticket %}<a class="btn btn-primary" href="{% url 'admin:tickets_ticket_add' %}">ثبت تیکت</a>{% endif %}
   {% if perms.tickets.view_ticket %}<a class="btn" href="{% url 'admin:tickets_ticket_changelist' %}">رسیدگی به تیکت‌ها</a>{% endif %}
   {% if perms.audit.view_auditlog %}<a class="btn" href="{% url 'admin:audit_auditlog_changelist' %}">گزارش عملیات</a>{% endif %}
-</nav>
-{% if period_form %}
-<section class="ticket-editor">
-  <h2>گزارش پشتیبانی</h2>
-  <form method="get" class="support-links">{{ period_form.as_div }}<button class="btn" type="submit">نمایش گزارش</button></form>
-  {% if report %}
-    <p>{{ report.total }} تیکت · <a href="{% url 'admin:tickets_ticketfeedback_changelist' %}">{{ report.feedback.count }} بازخورد</a> · میانگین امتیاز {{ report.feedback.average_rating|default_if_none:"—" }}</p>
-    <div class="support-links">{% for name, count in counts %}<span>{{ name }} ‌ <b>{{ count }}</b></span>{% endfor %}</div>
-    {% for name, rows in groups %}
-      <details><summary>{{ name }}</summary>
-      {% for row in rows %}<p>{{ row.name }} · {{ row.count }} تیکت{% if row.feedback_count %} · {{ row.feedback_count }} بازخورد · میانگین {{ row.average_rating }}{% endif %}</p>{% empty %}داده‌ای ثبت نشده است.{% endfor %}
-      </details>
-    {% endfor %}
-    <details><summary>روند روزانه</summary>{% for day in report.trends %}<p>{{ day.date|date:"Y/m/d" }} · {{ day.count }} تیکت</p>{% endfor %}</details>
-    <details><summary>توزیع امتیازها</summary>{% for star, count in report.feedback.distribution.items %}<p>{{ star }} ستاره · {{ count }} بازخورد</p>{% endfor %}</details>
-    <details><summary>برچسب‌های بازخورد</summary>{% for label, count in report.feedback.tags.items %}<p>{{ label }} · {{ count }}</p>{% endfor %}</details>
+  {% if perms.tickets.view_ticket and perms.tickets.view_ticketfeedback %}
+    <a class="btn" href="{% url 'admin:support_report' %}">گزارش پشتیبانی</a>
   {% endif %}
-</section>
-{% endif %}
+</nav>
 {{ block.super }}
 {% endblock %}

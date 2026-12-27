@@ -1,0 +1,61 @@
+{% extends "admin/base_site.html" %}
+{% load static jalali_dates %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'accounts/support-report.css' %}">{% endblock %}
+{% block content %}
+<section class="support-report">
+  <a href="{% url 'admin:index' %}">بازگشت به داشبورد</a>
+  <header>
+    <h1>{{ title }}</h1>
+    <form method="get">
+      {% for field in period_form %}<div>{{ field.label_tag }}<div class="date-control">{{ field }}<button type="button" aria-label="تقویم {{ field.label }}" aria-haspopup="dialog"><i class="fa-solid fa-calendar-days"></i></button></div>{{ field.errors }}</div>{% endfor %}
+      <button class="btn btn-primary" type="submit">نمایش گزارش</button>
+    </form>
+  </header>
+  {{ period_form.non_field_errors }}
+  <dialog id="jalali-picker" aria-label="انتخاب تاریخ شمسی">
+    <div class="calendar-controls">
+      <button type="button" aria-label="ماه قبل">❯</button>
+      <select aria-label="ماه"></select><select aria-label="سال"></select>
+      <button type="button" aria-label="ماه بعد">❮</button>
+    </div>
+    <div class="calendar-days"></div>
+    <form method="dialog"><button class="btn" type="submit">بستن</button></form>
+  </dialog>
+  {{ period_form.years|json_script:"jalali-years" }}
+  <script defer src="{% static 'accounts/jalali-picker.js' %}"></script>
+  {% if report %}
+    <dl>
+      <div><dt>کل تیکت‌ها</dt><dd>{{ report.total }}</dd></div>
+      <div><dt>تعداد بازخوردها</dt><dd>{{ report.feedback.count }}</dd></div>
+      <div><dt>میانگین امتیاز از ۵</dt><dd>{{ report.feedback.average_rating|default_if_none:"—" }}</dd></div>
+    </dl>
+    <div class="report-columns">
+      {% for title, rows in breakdowns %}
+        <section>
+          <h2>{{ title }}</h2>
+          {% for label, count in rows %}
+            <div class="report-bar"><span>{{ label }}</span><progress aria-label="{{ label }}" max="{{ report.total|default:1 }}" value="{{ count }}"></progress><b>{{ count }}</b></div>
+          {% endfor %}
+        </section>
+      {% endfor %}
+    </div>
+    <div class="report-columns">
+      <section>
+        <h2>تفکیک تیکت‌ها</h2>
+        {% for name, rows in groups %}
+          <details><summary>{{ name }}</summary>
+            {% for row in rows %}<p>{{ row.name }} · {{ row.count }} تیکت{% if row.feedback_count %} · {{ row.feedback_count }} بازخورد · میانگین {{ row.average_rating }}{% endif %}</p>{% empty %}داده‌ای ثبت نشده است.{% endfor %}
+          </details>
+        {% endfor %}
+        <details><summary>روند روزانه</summary><div class="report-days">{% for day in report.trends %}<p>{{ day.date|jalali }} · {{ day.count }} تیکت</p>{% endfor %}</div></details>
+      </section>
+      <section>
+        <h2>بازخورد دانشجویان</h2>
+        <details><summary>توزیع امتیازها</summary>{% for star, count in report.feedback.distribution.items %}<p>{{ star }} ستاره · {{ count }} بازخورد</p>{% endfor %}</details>
+        <details><summary>برچسب‌های بازخورد</summary>{% for label, count in report.feedback.tags.items %}<p>{{ label }} · {{ count }}</p>{% endfor %}</details>
+        <a href="{% url 'admin:tickets_ticketfeedback_changelist' %}">مشاهدهٔ همهٔ بازخوردها</a>
+      </section>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

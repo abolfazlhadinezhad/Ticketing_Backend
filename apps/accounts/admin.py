@@ -12,6 +12,7 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, Ou
 
 from apps.audit.service import AuditedAdmin
 
+from config.jalali import JalaliDates, jalali
 from .identifiers import login_name_for
 from .models import Role, StudentProfile, SupporterProfile, User
 from .provisioning import academic_name
@@ -95,19 +96,19 @@ class AccountChangeForm(UserChangeForm):
 
 
 @admin.register(User)
-class UserAdmin(PersianPermissions, AuditedAdmin, DjangoUserAdmin):
+class UserAdmin(JalaliDates, PersianPermissions, AuditedAdmin, DjangoUserAdmin):
     add_form = AccountCreationForm
     form = AccountChangeForm
     list_display = ("login_name", "display_name", "role", "is_active")
     list_filter = ("role", "is_active", "is_superuser")
     search_fields = ("login_name", "display_name", "first_name", "last_name")
     ordering = ("login_name",)
-    readonly_fields = ("last_login", "date_joined", "is_staff", "password_link")
+    readonly_fields = ("jalali_last_login", "jalali_date_joined", "is_staff", "password_link")
     fieldsets = (
         (None, {"fields": ("login_name", "password_link")}),
         ("مشخصات", {"fields": ("first_name", "last_name", "display_name", "role", "is_active", "is_staff")}),
         ("مجوزها", {"fields": ("is_superuser", "groups", "user_permissions")}),
-        ("تاریخ‌ها", {"fields": ("last_login", "date_joined")}),
+        ("تاریخ‌ها", {"fields": ("jalali_last_login", "jalali_date_joined")}),
     )
     add_fieldsets = (
         (None, {"fields": ("role", "login_name", "first_name", "last_name", "password1", "password2")}),
@@ -200,11 +201,11 @@ class IssuedTokenAdmin(OutstandingTokenAdmin):
 
     @admin.display(description="زمان ایجاد", ordering="created_at")
     def issued(self, obj):
-        return obj.created_at
+        return jalali(obj.created_at)
 
     @admin.display(description="زمان انقضا", ordering="expires_at")
     def expiry(self, obj):
-        return obj.expires_at
+        return jalali(obj.expires_at)
 
 
 @admin.register(BlacklistedToken)
@@ -212,9 +213,17 @@ class RevokedTokenAdmin(AuditedAdmin, BlacklistedTokenAdmin):
     list_display = ("token_jti", "token_user", "token_created_at", "token_expires_at", "revoked")
     autocomplete_fields = ("token",)
 
+    @admin.display(description="زمان ایجاد", ordering="token__created_at")
+    def token_created_at(self, obj):
+        return jalali(obj.token.created_at)
+
+    @admin.display(description="زمان انقضا", ordering="token__expires_at")
+    def token_expires_at(self, obj):
+        return jalali(obj.token.expires_at)
+
     @admin.display(description="زمان ابطال", ordering="blacklisted_at")
     def revoked(self, obj):
-        return obj.blacklisted_at
+        return jalali(obj.blacklisted_at)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "token":

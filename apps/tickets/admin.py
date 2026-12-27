@@ -12,12 +12,13 @@ from apps.attachments.downloads import private_file
 from apps.audit.service import AuditedAdmin
 
 from config.api_errors import RequestError
+from config.jalali import JalaliDates
 from .admin_forms import CreateTicketForm, UpdateTicketForm
 from .models import Status, MessageRead, SavedReply, Ticket, TicketAttachment, TicketEvent, TicketFeedback, TicketMessage
 from .workflow import record
 
 
-class AuditAdmin(admin.ModelAdmin):
+class AuditAdmin(JalaliDates, admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
@@ -29,7 +30,7 @@ class AuditAdmin(admin.ModelAdmin):
 
 
 @admin.register(Ticket)
-class TicketAdmin(AuditedAdmin, admin.ModelAdmin):
+class TicketAdmin(JalaliDates, AuditedAdmin, admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
@@ -85,7 +86,7 @@ class TicketAdmin(AuditedAdmin, admin.ModelAdmin):
         })
 
 
-    list_display = ("ticket_number", "subject", "created_by", "assignee", "status", "priority", "assigned_team", "updated_at")
+    list_display = ("ticket_number", "subject", "created_by", "assignee", "status", "priority", "assigned_team", "jalali_updated_at")
     list_filter = ("status", "priority", "section", "assigned_team", "created_at")
     search_fields = ("ticket_number", "subject", "created_by__display_name")
     list_select_related = ("assigned_team", "created_by", "assignee")
@@ -93,7 +94,9 @@ class TicketAdmin(AuditedAdmin, admin.ModelAdmin):
 
 @admin.register(TicketMessage)
 class MessageAdmin(AuditAdmin):
-    list_display = ("ticket", "author", "author_kind", "created_at")
+    exclude = ("created_at",)
+    readonly_fields = ("jalali_created_at",)
+    list_display = ("ticket", "author", "author_kind", "jalali_created_at")
     list_select_related = ("ticket", "author")
 
     def get_queryset(self, request):
@@ -102,7 +105,9 @@ class MessageAdmin(AuditAdmin):
 
 @admin.register(TicketEvent)
 class EventAdmin(AuditAdmin):
-    list_display = ("ticket", "kind", "actor", "created_at")
+    exclude = ("created_at",)
+    readonly_fields = ("jalali_created_at",)
+    list_display = ("ticket", "kind", "actor", "jalali_created_at")
     list_filter = ("kind",)
     list_select_related = ("ticket", "actor")
 
@@ -112,9 +117,9 @@ class EventAdmin(AuditAdmin):
 
 @admin.register(TicketAttachment)
 class AttachmentAdmin(AuditedAdmin, AuditAdmin):
-    fields = ("message", "original_name", "content_type", "size_bytes", "created_at", "download_link")
+    fields = ("message", "original_name", "content_type", "size_bytes", "jalali_created_at", "download_link")
     readonly_fields = fields
-    list_display = ("original_name", "content_type", "size_bytes", "created_at", "download_link")
+    list_display = ("original_name", "content_type", "size_bytes", "jalali_created_at", "download_link")
     search_fields = ("original_name", "message__ticket__ticket_number")
     list_filter = ("content_type",)
 
@@ -158,9 +163,9 @@ class AttachmentAdmin(AuditedAdmin, AuditAdmin):
 
 
 @admin.register(SavedReply)
-class SavedReplyAdmin(AuditedAdmin, admin.ModelAdmin):
+class SavedReplyAdmin(JalaliDates, AuditedAdmin, admin.ModelAdmin):
     fields = ("team", "title", "category", "body")
-    list_display = ("title", "category", "team", "updated_at")
+    list_display = ("title", "category", "team", "jalali_updated_at")
     list_filter = ("category", "team")
     search_fields = ("title", "body")
     autocomplete_fields = ("team",)
@@ -178,8 +183,8 @@ class SavedReplyAdmin(AuditedAdmin, admin.ModelAdmin):
 @admin.register(TicketFeedback)
 class FeedbackAdmin(AuditAdmin):
     fields = ("ticket", "student", "team", "supporter", "cycle", "rating", "comment",
-              "feedback_tags", "active", "created_at", "updated_at")
-    readonly_fields = ("feedback_tags",)
+              "feedback_tags", "active", "jalali_created_at", "jalali_updated_at")
+    readonly_fields = ("feedback_tags", "jalali_created_at", "jalali_updated_at")
 
     @admin.display(description="برچسب‌ها")
     def feedback_tags(self, obj):
@@ -194,11 +199,13 @@ class FeedbackAdmin(AuditAdmin):
 
 @admin.register(MessageRead)
 class ReceiptAdmin(AuditAdmin):
+    exclude = ("read_at",)
+    readonly_fields = ("jalali_read_at",)
     @admin.display(description="پیام", ordering="message_id")
     def message_label(self, obj):
         return obj.message.body[:70]
 
-    list_display = ("message_label", "reader", "read_at")
+    list_display = ("message_label", "reader", "jalali_read_at")
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(message__is_internal=False)

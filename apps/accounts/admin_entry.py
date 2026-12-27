@@ -5,7 +5,7 @@ from secrets import compare_digest
 from django.conf import settings
 from django.contrib.auth import get_user
 from django.http import HttpResponse, HttpResponseNotFound
-from django.utils import translation
+from django.utils import timezone, translation
 from django.utils.crypto import salted_hmac
 
 from .models import Role
@@ -95,9 +95,9 @@ class GateDjangoAdmin:
         if request.path_info == "/admin" or request.path_info.startswith("/admin/"):
             if request.path_info.rstrip("/") == "/admin/login" or not admin_binding(request):
                 return HttpResponseNotFound("صفحه پیدا نشد")
-            with translation.override("fa"):
+            with translation.override("fa"), timezone.override("Asia/Tehran"):
                 response = self.get_response(request)
             response["Cache-Control"] = "no-store"
-            response["Referrer-Policy"] = "no-referrer"
+            response["Referrer-Policy"] = "same-origin"
             return response
         return self.get_response(request)

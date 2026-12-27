@@ -1,7 +1,8 @@
 from django import forms
 
 from apps.accounts.models import Role, User
-from apps.directory.models import Section, Subsection
+from apps.directory.models import Section, Subsection, SupportAssignment, UniversitySystem
+from apps.directory.routing import active_memberships
 from . import workflow
 from .models import Priority, Status
 
@@ -11,23 +12,59 @@ class PersonField(forms.ModelChoiceField):
         return f"{obj.display_name} — {obj.login_name.split(':')[-1]}"
 
 
-class SectionField(forms.ModelChoiceField):
-    def label_from_instance(self, obj):
-        return f"{obj.system} / {obj.name}"
-
-
-class SubsectionField(forms.ModelChoiceField):
-    def label_from_instance(self, obj):
-        return f"{obj.section.system} / {obj.section} / {obj.name}"
-
-
 class RouteForm(forms.Form):
-    section = SectionField(label="سامانه و بخش", queryset=Section.objects.filter(
-        is_active=True, system__is_active=True).select_related("system"))
-    subsection = SubsectionField(label="زیربخش", required=False, queryset=Subsection.objects.filter(
-        is_active=True, section__is_active=True, section__system__is_active=True).select_related("section__system"))
-    assignee = PersonField(label="پشتیبان", required=False, empty_label="ارجاع به تیم",
-                           queryset=User.objects.filter(role=Role.SUPPORTER, is_active=True).order_by("display_name"))
+    system = forms.ModelChoiceField(label="سامانه", empty_label="سامانه را انتخاب کنید",
+                                    queryset=UniversitySystem.objects.filter(is_active=True))
+    section = forms.ModelChoiceField(label="بخش", empty_label="بخش را انتخاب کنید",
+                                     queryset=Section.objects.filter(is_active=True, system__is_active=True))
+    subsection = forms.ModelChoiceField(label="زیربخش", required=False, empty_label="زیربخش را انتخاب کنید",
+                                        queryset=Subsection.objects.filter(
+                                            is_active=True, section__is_active=True, section__system__is_active=True))
+    destination = forms.ChoiceField(label="ارسال به", choices=[
+        ("", "گیرنده را انتخاب کنید"), ("team", "تیم پشتیبانی"), ("person", "پشتیبان خاص"),
+    ])
+    assignee = PersonField(label="پشتیبان", required=False, empty_label="پشتیبان را انتخاب کنید",
+                           queryset=User.objects.filter(role=Role.SUPPORTER, is_active=True).order_by("display_name", "pk"))
+
+    def route_options(self):
+        # Keep the option lists in the authenticated admin page. The workflow rechecks routing on save.
+        members = {}
+        for team, person in active_memberships().values_list("team_id", "supporter_id"):
+            members.setdefault(team, set()).add(person)
+        routes = {}
+        assignments = SupportAssignment.objects.filter(ended_at__isnull=True)
+        for section, subsection, team in assignments.values_list("section_id", "subsection_id", "team_id"):
+            if team in members:
+                routes.setdefault(subsection or section, set()).update(members[team])
+        ticket = getattr(self, "ticket", None)
+        current = None
+        if ticket:
+            current = {
+                "section": ticket.section_id, "subsection": ticket.subsection_id or "",
+                "supporters": sorted(members.get(ticket.assigned_team_id, set())),
+            }
+        return {
+            "current": current,
+            "sections": {str(pk): parent for pk, parent in self.fields["section"].queryset.values_list("pk", "system_id")},
+            "subsections": {str(pk): parent for pk, parent in self.fields["subsection"].queryset.values_list("pk", "section_id")},
+            "supporters": {str(key): sorted(value) for key, value in routes.items()},
+        }
+
+    def clean(self):
+        data = super().clean()
+        system, section, subsection = (data.get(key) for key in ("system", "section", "subsection"))
+        if section and system and section.system_id != system.pk:
+            self.add_error("section", "بخش انتخاب‌شده متعلق به این سامانه نیست.")
+        if section and subsection and subsection.section_id != section.pk:
+            self.add_error("subsection", "زیربخش انتخاب‌شده متعلق به این بخش نیست.")
+        unchanged = self.initial.get("section") == getattr(section, "pk", None) and not self.initial.get("subsection")
+        if section and not unchanged and not subsection and self.fields["subsection"].queryset.filter(section=section).exists():
+            self.add_error("subsection", "زیربخش را انتخاب کنید.")
+        if data.get("destination") == "person" and not data.get("assignee"):
+            self.add_error("assignee", "پشتیبان را انتخاب کنید.")
+        if data.get("destination") == "team" and data.get("assignee"):
+            self.add_error("destination", "برای ارسال به تیم، پشتیبان خاص انتخاب نکنید.")
+        return data
 
     def route(self):
         data = self.cleaned_data
@@ -44,7 +81,7 @@ class CreateTicketForm(RouteForm):
     subject = forms.CharField(label="موضوع", max_length=200)
     priority = forms.ChoiceField(label="اولویت", choices=Priority.choices, initial=Priority.NORMAL)
     body = forms.CharField(label="شرح درخواست", max_length=10000, widget=forms.Textarea)
-    field_order = ["owner", "subject", "section", "subsection", "assignee", "priority", "body"]
+    field_order = ["owner", "subject", "system", "section", "subsection", "destination", "assignee", "priority", "body"]
 
     def create(self, actor):
         data = self.cleaned_data
@@ -63,6 +100,7 @@ class UpdateTicketForm(RouteForm):
     def __init__(self, ticket, *args):
         self.ticket = ticket
         super().__init__(*args, initial={
+            "system": ticket.section.system_id, "destination": "person" if ticket.assignee_id else "team",
             "priority": ticket.priority, "status": ticket.status, "section": ticket.section_id,
             "subsection": ticket.subsection_id, "assignee": ticket.assignee_id,
             "version": ticket.updated_at.isoformat(),

@@ -442,23 +442,61 @@ class TicketTests(APITestCase):
         user = User.objects.create_superuser("desk-admin", "مدیر", "private-test-password")
         entry = "/" + token_urlsafe(32)
         with override_settings(ADMIN_ENTRY_PATH=entry):
-            native = APIClient()
+            native = APIClient(enforce_csrf_checks=True)
             enter_admin(native, entry, user.login_name, "private-test-password")
-            self.assertContains(native.get("/admin/"), "گزارش پشتیبانی")
+            native.credentials(HTTP_ORIGIN="http://testserver", HTTP_X_CSRFTOKEN=native.cookies["csrftoken"].value)
+            dashboard = native.get("/admin/")
+            report_url = reverse("admin:support_report")
+            self.assertContains(dashboard, report_url)
+            self.assertNotContains(dashboard, "date_from")
+            self.assertContains(native.get(report_url), "وضعیت تیکت‌ها")
+            invalid = native.get(report_url, {"date_from": "۱۴۰۵/۰۱/۱۳", "date_to": "۱۴۰۵/۰۱/۱۲"})
+            self.assertContains(invalid, "بازهٔ زمانی")
+            leap = native.get(report_url, {"date_from": "۱۴۰۳/۱۲/۳۰", "date_to": "1404/01/01"})
+            self.assertContains(leap, "۱۴۰۴/۰۱/۰۱")
+            self.assertEqual(leap.context["report"]["trends"][0]["date"].isoformat(), "2025-03-20")
+            bad = native.get(report_url, {"date_from": "1404/12/30", "date_to": "1405/01/01"})
+            self.assertContains(bad, "تاریخ شمسی معتبر")
+            user.is_superuser = False
+            user.save()
+            self.assertNotContains(native.get("/admin/"), report_url)
+            self.assertEqual(native.get(report_url).status_code, 404)
+            user.is_superuser = True
+            user.save()
             url = reverse("admin:tickets_ticket_add")
-            self.assertContains(native.get(url), "دانشجوی صاحب تیکت")
-            fields = {"owner": self.owner.pk, "section": self.section.pk, "body": "درخواست",
+            page = native.get(url)
+            self.assertContains(page, "دانشجوی صاحب تیکت")
+            self.assertEqual(page["Referrer-Policy"], "same-origin")
+            self.assertContains(page, "ticket-routes")
+            fields = {"owner": self.owner.pk, "system": self.system.pk, "destination": "team", "section": self.section.pk, "body": "درخواست",
                       "priority": "NORMAL", "subject": "آزمایش"}
-            self.assertContains(native.post(url, {**fields, "assignee": self.destination.pk}), "عضو تیم فعال")
+            another = UniversitySystem.objects.create(name="Second", slug="second")
+            for changes, error in [
+                ({"system": another.pk}, "متعلق به این سامانه نیست"),
+                ({"section": self.other_section.pk}, "زیربخش را انتخاب کنید"),
+                ({"subsection": self.subsection.pk}, "متعلق به این بخش نیست"),
+                ({"destination": "person"}, "پشتیبان را انتخاب کنید"),
+                ({"assignee": self.supporter.pk}, "پشتیبان خاص انتخاب نکنید"),
+                ({"destination": "person", "assignee": self.destination.pk}, "عضو تیم فعال"),
+            ]:
+                response = native.post(url, {**fields, **changes})
+                self.assertIn(error, str(response.context["form"].errors))
+            csrf = native.cookies["csrftoken"].value
+            native.credentials(HTTP_ORIGIN="https://invalid.example", HTTP_X_CSRFTOKEN=csrf)
+            self.assertEqual(native.post(url, fields).status_code, 403)
+            native.credentials(HTTP_ORIGIN="http://testserver", HTTP_X_CSRFTOKEN=csrf)
             self.assertFalse(Ticket.objects.exists())
             self.assertEqual(native.post(url, fields).status_code, 302)
             ticket = Ticket.objects.get()
+            from config.jalali import jalali
+            history = native.get(reverse("admin:tickets_ticket_history", args=[ticket.pk]))
+            self.assertContains(history, jalali(ticket.created_at.date())[:4])
             self.assertEqual(ticket.created_by, self.owner)
             self.assertEqual(ticket.messages.get().author, user)
             self.assertTrue(Notification.objects.filter(recipient=self.supporter).exists())
             url = reverse("admin:tickets_ticket_change", args=[ticket.pk])
             self.assertContains(native.get(url), "درخواست")
-            changes = {"section": self.section.pk, "priority": "URGENT", "assignee": self.supporter.pk,
+            changes = {"system": self.system.pk, "destination": "person", "section": self.section.pk, "priority": "URGENT", "assignee": self.supporter.pk,
                        "status": "OPEN", "body": "پاسخ", "version": ticket.updated_at.isoformat()}
             self.assertEqual(native.post(url, changes).status_code, 302)
             ticket.refresh_from_db()
@@ -466,7 +504,7 @@ class TicketTests(APITestCase):
             self.assertEqual(ticket.assignee, self.supporter)
             self.assertEqual(ticket.priority, "URGENT")
             self.assertContains(native.post(url, changes), "دوباره بارگذاری")
-            changes.update(section=self.other_section.pk, subsection=self.subsection.pk, assignee="",
+            changes.update(destination="team", section=self.other_section.pk, subsection=self.subsection.pk, assignee="",
                            reason="تغییر بخش", body="", version=ticket.updated_at.isoformat(), status="RESOLVED")
             self.assertEqual(native.post(url, changes).status_code, 302)
             ticket.refresh_from_db()

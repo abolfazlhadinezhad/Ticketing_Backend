@@ -11,6 +11,7 @@ from rest_framework.exceptions import NotFound
 from apps.attachments.downloads import private_file
 from apps.audit.service import AuditedAdmin
 
+from config.jalali import JalaliDates
 from .models import FAQAnswer, FAQAttachment, FAQCategory, FAQPost, PostState
 
 
@@ -22,12 +23,12 @@ class FAQCategoryAdmin(AuditedAdmin, admin.ModelAdmin):
 
 
 @admin.register(FAQPost)
-class FAQPostAdmin(AuditedAdmin, admin.ModelAdmin):
-    list_display = ("question", "category", "state", "is_featured", "published_at")
+class FAQPostAdmin(JalaliDates, AuditedAdmin, admin.ModelAdmin):
+    list_display = ("question", "category", "state", "is_featured", "jalali_published_at")
     list_filter = ("state", "category", "is_featured")
     search_fields = ("question", "body")
     prepopulated_fields = {"slug": ("question",)}
-    readonly_fields = ("created_at", "updated_at", "published_at")
+    readonly_fields = ("jalali_created_at", "jalali_updated_at", "jalali_published_at")
     actions = ("publish", "unpublish")
 
     @admin.action(description="انتشار پرسش‌های انتخاب‌شده", permissions=["change"])
@@ -57,12 +58,12 @@ class FAQAttachmentInline(admin.TabularInline):
 
 
 @admin.register(FAQAnswer)
-class FAQAnswerAdmin(AuditedAdmin, admin.ModelAdmin):
-    list_display = ("post", "author_display_name", "author_kind", "moderation_status", "created_at")
+class FAQAnswerAdmin(JalaliDates, AuditedAdmin, admin.ModelAdmin):
+    list_display = ("post", "author_display_name", "author_kind", "moderation_status", "jalali_created_at")
     list_filter = ("moderation_status", "author_kind")
     list_select_related = ("post",)
     search_fields = ("post__question", "author_display_name", "body")
-    readonly_fields = ("post", "author", "author_display_name", "author_kind", "is_official", "created_at", "updated_at")
+    readonly_fields = ("post", "author", "author_display_name", "author_kind", "is_official", "jalali_created_at", "jalali_updated_at")
     actions = ("approve", "reject", "hide")
     inlines = [FAQAttachmentInline]
 

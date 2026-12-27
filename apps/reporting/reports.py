@@ -5,6 +5,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django import forms
 
+from config.jalali import JalaliDateField, calendar_years
 from apps.tickets.models import Priority, Status, Ticket, TicketFeedback
 
 
@@ -17,8 +18,11 @@ TAG_LABELS = {
 
 
 class Period(forms.Form):
-    date_from = forms.DateField(label="از تاریخ", widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
-    date_to = forms.DateField(label="تا تاریخ", widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
+    date_from = JalaliDateField(label="از تاریخ شمسی")
+    date_to = JalaliDateField(label="تا تاریخ شمسی")
+
+    def years(self):
+        return calendar_years()
 
     def clean(self):
         data = super().clean()
@@ -96,8 +100,10 @@ def report_context(request):
     data = overview(form.cleaned_data if form.is_bound else defaults)
     return {
         "period_form": form, "report": data,
-        "counts": [(item.label, data[key][item.value])
-                   for key, enum in (("status", Status), ("priority", Priority)) for item in enum],
+        "breakdowns": [
+            (title, [(item.label, data[key][item.value]) for item in enum])
+            for title, key, enum in (("وضعیت تیکت‌ها", "status", Status), ("اولویت تیکت‌ها", "priority", Priority))
+        ],
         "groups": [(label, data[key]) for label, key in (
             ("تیم‌ها", "teams"), ("پشتیبانان", "supporters"), ("سامانه‌ها", "systems"), ("بخش‌ها", "sections"),
         )],
