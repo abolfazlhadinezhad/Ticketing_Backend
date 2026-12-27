@@ -80,6 +80,24 @@ class TicketTests(APITestCase):
         self.assertEqual(result.data["results"][0]["id"], ticket["id"])
         self.assertIsNotNone(result.data["next"])
 
+    def test_number_search_accepts_persian_and_arabic_digits_and_preserves_subject(self):
+        ticket = self.create(subject="درخواست ۱۲۳")
+        Ticket.objects.filter(pk=ticket["id"]).update(ticket_number="TK-123ABC456DEF7890")
+        self.create()
+        for query in ("tk-۱۲۳abc", "١٢٣ABC", "درخواست ۱۲۳"):
+            with self.subTest(query=query):
+                response = self.client.get(self.list_url, {"q": query})
+                self.assertEqual([row["id"] for row in response.data["results"]], [ticket["id"]])
+
+    def test_combined_filters_and_invalid_date_range(self):
+        urgent = self.create(priority="URGENT")
+        self.create()
+        filters = {"closed": "false", "priority": "URGENT", "system_id": self.system.id, "team_id": self.team.id}
+        response = self.client.get(self.list_url, filters)
+        self.assertEqual([row["id"] for row in response.data["results"]], [urgent["id"]])
+        response = self.client.get(self.list_url, {"date_from": "2026-03-04", "date_to": "2026-03-03"})
+        self.assertEqual(response.status_code, 400)
+
     def test_only_students_can_create_tickets_and_supporters_keep_existing_requests(self):
         previous = Ticket.objects.create(
             created_by=self.supporter, subject="Earlier request", section=self.section, assigned_team=self.team,

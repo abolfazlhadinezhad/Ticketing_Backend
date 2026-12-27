@@ -6,8 +6,8 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 from rest_framework.exceptions import NotFound
 
+from apps.attachments.downloads import private_file
 from apps.audit.service import AuditedAdmin
-from apps.faq.downloads import private_file
 
 from .models import MessageRead, SavedReply, Ticket, TicketAttachment, TicketEvent, TicketFeedback, TicketMessage
 from .workflow import record

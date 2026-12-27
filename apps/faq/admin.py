@@ -8,9 +8,9 @@ from django.utils import timezone
 from django.utils.html import format_html
 from rest_framework.exceptions import NotFound
 
+from apps.attachments.downloads import private_file
 from apps.audit.service import AuditedAdmin
 
-from .downloads import private_file
 from .models import FAQAnswer, FAQAttachment, FAQCategory, FAQPost, PostState
 
 

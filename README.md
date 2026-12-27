@@ -142,4 +142,4 @@ docker compose exec -T backend python manage.py prune_auth_state
 
 تست‌ها یک دیتابیس موقت PostgreSQL ایجاد می‌کنند. در محیط اختصاصی تست، کاربر DB باید مجوز ایجاد دیتابیس داشته باشد. دستور پاک‌سازی برای حذف دوره‌ای refreshهای منقضی و شمارنده‌های قدیمی ورود است.
 
-در اجرای نهایی، ۶۳ آزمون بک‌اند، ۱۷ آزمون مرورگر و ۲ آزمون واحد فرانت‌اند موفق بودند. نتایج و روش اجرای مجدد در [گزارش آزمون](docs/testing.md) آمده‌اند. CI هر push و Pull Request را بررسی می‌کند.
+نتایج اسپرینت سوم و روش اجرای مجدد در [گزارش آزمون](docs/testing.md) آمده‌اند. برای بازیابی مهارت‌های اختیاری Playwright و Context7 در همین مخزن، دستور `npx --yes skills install --agent codex --frozen-lockfile` را اجرا کنید. CI هر push و Pull Request را بررسی می‌کند.

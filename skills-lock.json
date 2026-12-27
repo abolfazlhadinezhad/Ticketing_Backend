@@ -1,0 +1,29 @@
+{
+  "skills": {
+    "context7-cli": {
+      "commit": "3925157a3b3e931f5e8fc8538d2c6ba73568f2b8",
+      "computedHash": "e66515158ade1b2b2199019287469a70beb4f06174561183291b43650fe2ff3a",
+      "installMode": "copy",
+      "skillPath": "skills/context7-cli/SKILL.md",
+      "source": "upstash/context7",
+      "sourceType": "github"
+    },
+    "find-docs": {
+      "commit": "3925157a3b3e931f5e8fc8538d2c6ba73568f2b8",
+      "computedHash": "afc855bea55d79370dbf8c5680d41e3e0d228cb5d70c359de3f5468624b07d2d",
+      "installMode": "copy",
+      "skillPath": "skills/find-docs/SKILL.md",
+      "source": "upstash/context7",
+      "sourceType": "github"
+    },
+    "playwright-cli": {
+      "commit": "e21cc1fbaaff0f57dedc4e1a07f174978f729403",
+      "computedHash": "96f6387ae279535deef88f8cb397c60b5bc4a3902c7f987e1b44920f746cd277",
+      "installMode": "copy",
+      "skillPath": "skills/playwright-cli/SKILL.md",
+      "source": "microsoft/playwright-cli",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

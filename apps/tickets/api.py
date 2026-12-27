@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Case, Count, Exists, IntegerField, Min, OuterRef, Q, Value, When
+from django.db.models import Count, Min, Q
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from drf_spectacular.utils import OpenApiTypes, extend_schema
@@ -11,15 +11,16 @@ from rest_framework.response import Response
 
 from apps.accounts.models import Role
 from apps.accounts.permissions import can_create_ticket
+from apps.attachments.downloads import private_file
 from apps.audit.service import log_operation
 from apps.directory.api import LabelSerializer, PersonSerializer, RouteInput
 from apps.directory.routing import active_memberships
-from apps.faq.downloads import private_file
 from config.api_errors import ErrorSerializer
 from config.pagination import StandardPagination
 
 from . import workflow
 from .files import FILE_LIMITS, FILE_TYPES, MAX_FILES, save_attachments, ticket_transaction, validate_attachments
+from .filters import TicketFilter, filter_tickets
 from .models import MessageRead, Priority, Status, Ticket, TicketAttachment, TicketEvent, TicketMessage
 
 
@@ -110,32 +111,6 @@ class TicketInput(RouteInput, MessageInput):
     priority = serializers.ChoiceField(choices=Priority.choices, default=Priority.NORMAL)
 
 
-class TicketFilter(serializers.Serializer):
-    scope = serializers.ChoiceField(choices=["mine", "queue", "team", "individual", "all"], required=False)
-    status = serializers.ChoiceField(choices=Status.choices, required=False)
-    closed = serializers.BooleanField(required=False)
-    unread = serializers.BooleanField(required=False)
-    awaiting_support = serializers.BooleanField(required=False)
-    priority = serializers.ChoiceField(choices=Priority.choices, required=False)
-    system_id = serializers.UUIDField(required=False)
-    section_id = serializers.UUIDField(required=False)
-    subsection_id = serializers.UUIDField(required=False)
-    team_id = serializers.UUIDField(required=False)
-    assignee_id = serializers.UUIDField(required=False)
-    date_from = serializers.DateField(required=False)
-    date_to = serializers.DateField(required=False)
-    q = serializers.CharField(required=False, max_length=200, allow_blank=True)
-    ordering = serializers.ChoiceField(
-        choices=["updated_at", "-updated_at", "created_at", "-created_at", "-priority", "priority"],
-        default="-updated_at",
-    )
-
-    def validate(self, attrs):
-        if "date_from" in attrs and "date_to" in attrs and attrs["date_from"] > attrs["date_to"]:
-            raise serializers.ValidationError({"date_to": "End date must be on or after start date."})
-        return attrs
-
-
 class StatusInput(serializers.Serializer):
     status = serializers.ChoiceField(choices=Status.choices)
 
@@ -192,49 +167,7 @@ class TicketList(generics.ListCreateAPIView):
         user = self.request.user
         params = TicketFilter(data=self.request.query_params.dict())
         params.is_valid(raise_exception=True)
-        filters = params.validated_data
-        queryset = ticket_scope(user)
-        default_scope = {Role.STUDENT: "mine", Role.SUPPORTER: "queue", Role.ADMIN: "all"}[user.role]
-        scope = filters.pop("scope", default_scope)
-        if scope == "mine":
-            queryset = queryset.filter(created_by=user)
-        elif scope == "all":
-            if user.role != Role.ADMIN or not user.is_staff:
-                raise PermissionDenied()
-        else:
-            if user.role != Role.SUPPORTER:
-                raise PermissionDenied()
-            queryset = queryset.exclude(created_by=user)
-            if scope == "team":
-                queryset = queryset.filter(assignee__isnull=True)
-            elif scope == "individual":
-                queryset = queryset.filter(assignee=user)
-        ordering = filters.pop("ordering")
-        if (unread := filters.pop("unread", None)) is not None:
-            messages = TicketMessage.objects.filter(ticket_id=OuterRef("pk"), is_internal=False).exclude(author=user).exclude(
-                pk__in=MessageRead.objects.filter(reader=user).values("message_id"),
-            )
-            lookup = Exists(messages)
-            queryset = queryset.filter(lookup if unread else ~lookup)
-        if filters.pop("awaiting_support", False):
-            queryset = queryset.filter(status__in=[Status.OPEN, Status.IN_PROGRESS])
-        closed = filters.pop("closed", None)
-        if closed is not None:
-            queryset = queryset.filter(status=Status.CLOSED) if closed else queryset.exclude(status=Status.CLOSED)
-        if query := filters.pop("q", ""):
-            queryset = queryset.filter(Q(subject__icontains=query) | Q(ticket_number__icontains=query))
-        mappings = {
-            "system_id": "section__system_id", "team_id": "assigned_team_id",
-            "date_from": "created_at__date__gte", "date_to": "created_at__date__lte",
-        }
-        queryset = queryset.filter(**{mappings.get(key, key): value for key, value in filters.items()})
-        if ordering in {"priority", "-priority"}:
-            queryset = queryset.annotate(priority_rank=Case(
-                *[When(priority=value, then=Value(index)) for index, value in enumerate(Priority.values)],
-                output_field=IntegerField(),
-            ))
-            return queryset.order_by(ordering.replace("priority", "priority_rank"), "-updated_at", "id")
-        return queryset.order_by(ordering, "id")
+        return filter_tickets(ticket_scope(user), user, params.validated_data)
 
     @extend_schema(request=multipart_schema(TicketInput), responses={201: TicketDetail, 403: ErrorSerializer})
     def post(self, request, *args, **kwargs):

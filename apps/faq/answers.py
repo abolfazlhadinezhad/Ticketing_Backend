@@ -9,9 +9,9 @@ from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.models import Role
+from apps.attachments.validation import safe_download_name, validate_file
 from config.api_errors import ErrorSerializer
 
-from .file_validation import safe_download_name, validate_file
 from .guest_votes import guest_voter, set_guest_voter
 from .models import FAQAnswer, FAQAttachment, FAQPost
 from .serializers import FAQAnswerSerializer
@@ -32,7 +32,7 @@ class WriteFAQAnswerSerializer(serializers.Serializer):
             raise serializers.ValidationError("Too many attachments.", code="too_many_files")
         for upload in uploads:
             try:
-                upload.detected_mime_type = validate_file(upload)
+                upload.detected_mime_type = validate_file(upload, max_bytes=settings.FAQ_MAX_ATTACHMENT_BYTES)
             except DjangoValidationError as exc:
                 raise serializers.ValidationError(
                     f"{safe_download_name(upload.name)}: {exc.message}", code=exc.code,

@@ -10,7 +10,7 @@ from django.db import transaction
 from django.core.exceptions import ValidationError
 from rest_framework import serializers
 
-from apps.faq.file_validation import MIME_TYPES, extension, safe_download_name, valid_media, validate_file
+from apps.attachments.validation import MIME_TYPES, extension, safe_download_name, valid_media, validate_file
 from config.malware import scan_upload
 
 from .models import TicketAttachment

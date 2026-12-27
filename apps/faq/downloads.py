@@ -1,31 +1,16 @@
 from django.conf import settings
-from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.attachments.downloads import private_file
+from apps.attachments.validation import IMAGE_TYPES, MIME_TYPES, extension
 from config.api_errors import ErrorSerializer
 
-from .file_validation import IMAGE_TYPES, MIME_TYPES, extension
 from .models import FAQAnswer, FAQAttachment, FAQPost
-
-
-def private_file(file, name, mime_type, *, attachment):
-    if not file:
-        raise NotFound()
-    try:
-        handle = file.open("rb")
-    except FileNotFoundError as exc:
-        raise NotFound() from exc
-    response = FileResponse(handle, filename=name, content_type=mime_type, as_attachment=attachment)
-    response["Cache-Control"] = "private, no-store"
-    response["X-Content-Type-Options"] = "nosniff"
-    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
-    return response
 
 
 class FAQCoverView(APIView):
