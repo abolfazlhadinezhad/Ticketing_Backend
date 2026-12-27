@@ -71,7 +71,7 @@ class AttachmentAdmin(AuditedAdmin, AuditAdmin):
             *super().get_urls(),
         ]
 
-    @admin.display(description="Download")
+    @admin.display(description="دانلود")
     def download_link(self, item):
         return format_html('<a href="{}">Download</a>', reverse("admin:tickets_attachment_download", args=[item.pk]))
 

@@ -9,13 +9,13 @@ from apps.accounts.models import Role
 
 class CatalogItem(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    name = models.CharField(max_length=150)
-    slug = models.SlugField(max_length=120, allow_unicode=True)
-    description = models.TextField(blank=True)
-    is_active = models.BooleanField(default=True)
-    display_order = models.PositiveIntegerField(default=0)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    name = models.CharField("نام", max_length=150)
+    slug = models.SlugField("نامک", max_length=120, allow_unicode=True)
+    description = models.TextField("توضیحات", blank=True)
+    is_active = models.BooleanField("فعال", default=True)
+    display_order = models.PositiveIntegerField("ترتیب نمایش", default=0)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
 
     class Meta:
         abstract = True
@@ -26,32 +26,42 @@ class CatalogItem(models.Model):
 
 
 class UniversitySystem(CatalogItem):
-    slug = models.SlugField(max_length=120, unique=True, allow_unicode=True)
-    icon = models.CharField(max_length=60, blank=True)
+    slug = models.SlugField("نامک", max_length=120, unique=True, allow_unicode=True)
+    icon = models.CharField("آیکن", max_length=60, blank=True)
+
+    class Meta(CatalogItem.Meta):
+        verbose_name = "سامانهٔ دانشگاهی"
+        verbose_name_plural = "سامانه‌های دانشگاهی"
 
 
 class Section(CatalogItem):
-    system = models.ForeignKey(UniversitySystem, models.PROTECT, related_name="sections")
+    system = models.ForeignKey(UniversitySystem, models.PROTECT, related_name="sections", verbose_name="سامانه")
 
     class Meta(CatalogItem.Meta):
+        verbose_name = "بخش"
+        verbose_name_plural = "بخش‌ها"
         constraints = [models.UniqueConstraint(fields=["system", "slug"], name="directory_section_slug")]
 
 
 class Subsection(CatalogItem):
-    section = models.ForeignKey(Section, models.PROTECT, related_name="subsections")
+    section = models.ForeignKey(Section, models.PROTECT, related_name="subsections", verbose_name="بخش")
 
     class Meta(CatalogItem.Meta):
+        verbose_name = "زیربخش"
+        verbose_name_plural = "زیربخش‌ها"
         constraints = [models.UniqueConstraint(fields=["section", "slug"], name="directory_subsection_slug")]
 
 
 class SupportTeam(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    name = models.CharField(max_length=150, unique=True)
-    description = models.TextField(blank=True)
-    is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    name = models.CharField("نام", max_length=150, unique=True)
+    description = models.TextField("توضیحات", blank=True)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
 
     class Meta:
+        verbose_name = "تیم پشتیبانی"
+        verbose_name_plural = "تیم‌های پشتیبانی"
         ordering = ["name", "id"]
 
     def __str__(self):
@@ -59,15 +69,17 @@ class SupportTeam(models.Model):
 
 
 class TeamMembership(models.Model):
-    team = models.ForeignKey(SupportTeam, models.PROTECT, related_name="memberships")
+    team = models.ForeignKey(SupportTeam, models.PROTECT, related_name="memberships", verbose_name="تیم")
     supporter = models.ForeignKey(
-        settings.AUTH_USER_MODEL, models.PROTECT, related_name="support_memberships",
+        settings.AUTH_USER_MODEL, models.PROTECT, verbose_name="پشتیبان", related_name="support_memberships",
         limit_choices_to={"role": Role.SUPPORTER},
     )
-    joined_at = models.DateTimeField(auto_now_add=True)
-    is_active = models.BooleanField(default=True)
+    joined_at = models.DateTimeField("زمان عضویت", auto_now_add=True)
+    is_active = models.BooleanField("فعال", default=True)
 
     class Meta:
+        verbose_name = "عضویت در تیم"
+        verbose_name_plural = "عضویت‌های تیم"
         constraints = [models.UniqueConstraint(fields=["team", "supporter"], name="directory_team_member")]
 
     def clean(self):
@@ -79,14 +91,16 @@ class TeamMembership(models.Model):
 
 
 class SupportAssignment(models.Model):
-    team = models.ForeignKey(SupportTeam, models.PROTECT, related_name="assignments")
-    section = models.ForeignKey(Section, models.PROTECT, null=True, blank=True)
-    subsection = models.ForeignKey(Subsection, models.PROTECT, null=True, blank=True)
-    dispatch_order = models.PositiveIntegerField(default=0)
-    started_at = models.DateTimeField(auto_now_add=True)
-    ended_at = models.DateTimeField(null=True, blank=True, editable=False)
+    team = models.ForeignKey(SupportTeam, models.PROTECT, related_name="assignments", verbose_name="تیم")
+    section = models.ForeignKey(Section, models.PROTECT, null=True, blank=True, verbose_name="بخش")
+    subsection = models.ForeignKey(Subsection, models.PROTECT, null=True, blank=True, verbose_name="زیربخش")
+    dispatch_order = models.PositiveIntegerField("ترتیب ارجاع", default=0)
+    started_at = models.DateTimeField("زمان شروع", auto_now_add=True)
+    ended_at = models.DateTimeField("زمان پایان", null=True, blank=True, editable=False)
 
     class Meta:
+        verbose_name = "ارجاع به تیم"
+        verbose_name_plural = "ارجاع‌های پشتیبانی"
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(section__isnull=False, subsection__isnull=True)

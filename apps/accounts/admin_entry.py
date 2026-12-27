@@ -75,7 +75,7 @@ class MaskAdminEntry:
             response["Referrer-Policy"] = "no-referrer"
             response["Cache-Control"] = "no-store"
             response["Content-Security-Policy"] = (
-                "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
+                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
                 "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
             )
             return response

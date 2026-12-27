@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from django.conf import settings
+from django.utils.translation import gettext_lazy as _
 from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -14,18 +15,18 @@ def ticket_number():
 
 
 class Priority(models.TextChoices):
-    LOW = "LOW", "Low"
-    NORMAL = "NORMAL", "Normal"
-    HIGH = "HIGH", "High"
-    URGENT = "URGENT", "Urgent"
+    LOW = "LOW", _("Low")
+    NORMAL = "NORMAL", _("Normal")
+    HIGH = "HIGH", _("High")
+    URGENT = "URGENT", _("Urgent")
 
 
 class Status(models.TextChoices):
-    OPEN = "OPEN", "Open"
-    IN_PROGRESS = "IN_PROGRESS", "In progress"
-    WAITING_FOR_STUDENT = "WAITING_FOR_STUDENT", "Waiting for student"
-    RESOLVED = "RESOLVED", "Resolved"
-    CLOSED = "CLOSED", "Closed"
+    OPEN = "OPEN", _("Open")
+    IN_PROGRESS = "IN_PROGRESS", _("In progress")
+    WAITING_FOR_STUDENT = "WAITING_FOR_STUDENT", _("Waiting for student")
+    RESOLVED = "RESOLVED", _("Resolved")
+    CLOSED = "CLOSED", _("Closed")
 
 
 class TicketQuerySet(models.QuerySet):
@@ -44,23 +45,25 @@ class TicketQuerySet(models.QuerySet):
 
 class Ticket(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    ticket_number = models.CharField(max_length=19, unique=True, default=ticket_number, editable=False)
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="created_tickets")
-    subject = models.CharField(max_length=200)
-    section = models.ForeignKey("directory.Section", models.PROTECT)
-    subsection = models.ForeignKey("directory.Subsection", models.PROTECT, null=True, blank=True)
-    assigned_team = models.ForeignKey("directory.SupportTeam", models.PROTECT)
-    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="assigned_tickets", null=True, blank=True)
-    priority = models.CharField(max_length=6, choices=Priority, default=Priority.NORMAL)
-    status = models.CharField(max_length=19, choices=Status, default=Status.OPEN)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-    closed_at = models.DateTimeField(null=True, blank=True)
-    handling_cycle = models.PositiveSmallIntegerField(default=1)
+    ticket_number = models.CharField("شمارهٔ تیکت", max_length=19, unique=True, default=ticket_number, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="created_tickets", verbose_name="ثبت‌کننده")
+    subject = models.CharField("موضوع", max_length=200)
+    section = models.ForeignKey("directory.Section", models.PROTECT, verbose_name="بخش")
+    subsection = models.ForeignKey("directory.Subsection", models.PROTECT, null=True, blank=True, verbose_name="زیربخش")
+    assigned_team = models.ForeignKey("directory.SupportTeam", models.PROTECT, verbose_name="تیم مسئول")
+    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="assigned_tickets", null=True, blank=True, verbose_name="مسئول رسیدگی")
+    priority = models.CharField("اولویت", max_length=6, choices=Priority, default=Priority.NORMAL)
+    status = models.CharField("وضعیت", max_length=19, choices=Status, default=Status.OPEN)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
+    closed_at = models.DateTimeField("زمان بسته شدن", null=True, blank=True)
+    handling_cycle = models.PositiveSmallIntegerField("دورهٔ رسیدگی", default=1)
 
     objects = TicketQuerySet.as_manager()
 
     class Meta:
+        verbose_name = "تیکت"
+        verbose_name_plural = "تیکت‌ها"
         ordering = ["-updated_at", "id"]
         indexes = [
             models.Index(fields=["created_by", "-updated_at"]),
@@ -81,87 +84,97 @@ class Ticket(models.Model):
 
 class TicketMessage(models.Model):
     class Kind(models.TextChoices):
-        OWNER = "OWNER", "Owner"
-        SUPPORT = "SUPPORT", "Support"
-        ADMIN = "ADMIN", "Administrator"
+        OWNER = "OWNER", _("Owner")
+        SUPPORT = "SUPPORT", _("Support")
+        ADMIN = "ADMIN", _("Administrator")
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="messages")
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT)
-    author_kind = models.CharField(max_length=7, choices=Kind)
-    body = models.TextField()
+    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="messages", verbose_name="تیکت")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, verbose_name="نویسنده")
+    author_kind = models.CharField("نقش نویسنده", max_length=7, choices=Kind)
+    body = models.TextField("متن")
     # Retain this marker to keep legacy notes out of public conversations.
-    is_internal = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    is_internal = models.BooleanField("داخلی", default=False)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
 
     class Meta:
+        verbose_name = "پیام تیکت"
+        verbose_name_plural = "پیام‌های تیکت"
         ordering = ["created_at", "id"]
         indexes = [models.Index(fields=["ticket", "created_at"])]
 
 
 class MessageRead(models.Model):
-    message = models.ForeignKey(TicketMessage, models.CASCADE, related_name="reads")
-    reader = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE)
-    read_at = models.DateTimeField(auto_now_add=True)
+    message = models.ForeignKey(TicketMessage, models.CASCADE, related_name="reads", verbose_name="پیام")
+    reader = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, verbose_name="مشاهده‌کننده")
+    read_at = models.DateTimeField("زمان مشاهده", auto_now_add=True)
 
     class Meta:
+        verbose_name = "رسید مشاهده"
+        verbose_name_plural = "رسیدهای مشاهده"
         constraints = [models.UniqueConstraint(fields=["message", "reader"], name="ticket_message_read_once")]
 
 
 class TicketEvent(models.Model):
     class Kind(models.TextChoices):
-        CREATED = "CREATED", "Created"
-        ASSIGNMENT_CHANGED = "ASSIGNMENT_CHANGED", "Assignment changed"
-        MESSAGE_ADDED = "MESSAGE_ADDED", "Message added"
-        PRIORITY_CHANGED = "PRIORITY_CHANGED", "Priority changed"
-        STATUS_CHANGED = "STATUS_CHANGED", "Status changed"
-        TRANSFERRED = "TRANSFERRED", "Transferred"
-        CLOSED = "CLOSED", "Closed"
-        REOPENED = "REOPENED", "Reopened"
-        ATTACHMENT_REMOVED = "ATTACHMENT_REMOVED", "Attachment removed"
+        CREATED = "CREATED", _("Created")
+        ASSIGNMENT_CHANGED = "ASSIGNMENT_CHANGED", _("Assignment changed")
+        MESSAGE_ADDED = "MESSAGE_ADDED", _("Message added")
+        PRIORITY_CHANGED = "PRIORITY_CHANGED", _("Priority changed")
+        STATUS_CHANGED = "STATUS_CHANGED", _("Status changed")
+        TRANSFERRED = "TRANSFERRED", _("Transferred")
+        CLOSED = "CLOSED", _("Closed")
+        REOPENED = "REOPENED", _("Reopened")
+        ATTACHMENT_REMOVED = "ATTACHMENT_REMOVED", _("Attachment removed")
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="events")
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True)
-    kind = models.CharField(max_length=18, choices=Kind)
-    data = models.JSONField(default=dict)
+    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="events", verbose_name="تیکت")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, verbose_name="انجام‌دهنده")
+    kind = models.CharField("نوع", max_length=18, choices=Kind)
+    data = models.JSONField("داده‌ها", default=dict)
     # Retain this marker to keep legacy note events out of public history.
-    is_internal = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
+    is_internal = models.BooleanField("داخلی", default=False)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
 
     class Meta:
+        verbose_name = "رویداد تیکت"
+        verbose_name_plural = "رویدادهای تیکت"
         ordering = ["created_at", "id"]
         indexes = [models.Index(fields=["ticket", "created_at"])]
 
 
 class TicketAttachment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    message = models.ForeignKey(TicketMessage, models.CASCADE, related_name="attachments")
+    message = models.ForeignKey(TicketMessage, models.CASCADE, related_name="attachments", verbose_name="پیام")
     file = models.FileField(upload_to="tickets/attachments/")
-    original_name = models.CharField(max_length=120)
-    content_type = models.CharField(max_length=100)
-    size_bytes = models.PositiveIntegerField()
-    created_at = models.DateTimeField(auto_now_add=True)
+    original_name = models.CharField("نام فایل", max_length=120)
+    content_type = models.CharField("نوع فایل", max_length=100)
+    size_bytes = models.PositiveIntegerField("حجم به بایت")
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
 
     class Meta:
+        verbose_name = "پیوست تیکت"
+        verbose_name_plural = "پیوست‌های تیکت"
         ordering = ["created_at", "id"]
 
 
 class TicketFeedback(models.Model):
-    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="feedback_entries")
-    student = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="+")
-    team = models.ForeignKey("directory.SupportTeam", models.PROTECT)
-    supporter = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, null=True, blank=True, related_name="+")
-    cycle = models.PositiveSmallIntegerField()
-    rating = models.PositiveSmallIntegerField()
-    comment = models.TextField(blank=True)
-    tags = models.JSONField(default=list)
-    active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="feedback_entries", verbose_name="تیکت")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="+", verbose_name="دانشجو")
+    team = models.ForeignKey("directory.SupportTeam", models.PROTECT, verbose_name="تیم")
+    supporter = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, null=True, blank=True, related_name="+", verbose_name="پشتیبان")
+    cycle = models.PositiveSmallIntegerField("دورهٔ رسیدگی")
+    rating = models.PositiveSmallIntegerField("امتیاز")
+    comment = models.TextField("نظر", blank=True)
+    tags = models.JSONField("برچسب‌ها", default=list)
+    active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
 
     class Meta:
+        verbose_name = "بازخورد تیکت"
+        verbose_name_plural = "بازخوردهای تیکت"
         ordering = ["-cycle"]
         constraints = [
             models.UniqueConstraint(fields=["ticket", "cycle"], name="ticket_feedback_per_cycle"),
@@ -179,14 +192,16 @@ def remove_ticket_file(sender, instance, using, **kwargs):
 
 class SavedReply(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, null=True, blank=True)
-    team = models.ForeignKey("directory.SupportTeam", models.PROTECT, null=True, blank=True)
-    title = models.CharField(max_length=150)
-    category = models.CharField(max_length=80, blank=True)
-    body = models.CharField(max_length=10000)
-    updated_at = models.DateTimeField(auto_now=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, null=True, blank=True, verbose_name="مالک")
+    team = models.ForeignKey("directory.SupportTeam", models.PROTECT, null=True, blank=True, verbose_name="تیم")
+    title = models.CharField("عنوان", max_length=150)
+    category = models.CharField("دسته‌بندی", max_length=80, blank=True)
+    body = models.CharField("متن", max_length=10000)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
 
     class Meta:
+        verbose_name = "پاسخ آماده"
+        verbose_name_plural = "پاسخ‌های آماده"
         ordering = ["category", "title", "id"]
         constraints = [models.CheckConstraint(
             condition=models.Q(owner__isnull=False, team__isnull=True) | models.Q(owner__isnull=True, team__isnull=False),

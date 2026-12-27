@@ -4,15 +4,16 @@ from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
+from django.utils.translation import gettext_lazy as _
 from django.db import models
 
 from .identifiers import STUDENT_NUMBER, SUPPORTER_CODE, login_name_for
 
 
 class Role(models.TextChoices):
-    ADMIN = "ADMIN", "Administrator"
-    STUDENT = "STUDENT", "Student"
-    SUPPORTER = "SUPPORTER", "Supporter"
+    ADMIN = "ADMIN", _("Administrator")
+    STUDENT = "STUDENT", _("Student")
+    SUPPORTER = "SUPPORTER", _("Supporter")
 
 
 class UserManager(BaseUserManager):
@@ -40,21 +41,23 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser, PermissionsMixin):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    login_name = models.CharField(max_length=80, unique=True)
-    display_name = models.CharField(max_length=150)
-    first_name = models.CharField(max_length=150, blank=True)
-    last_name = models.CharField(max_length=150, blank=True)
-    role = models.CharField(max_length=12, choices=Role.choices, default=Role.SUPPORTER)
-    is_staff = models.BooleanField(default=False, editable=False)
-    is_active = models.BooleanField(default=True)
+    login_name = models.CharField("نام کاربری", max_length=80, unique=True)
+    display_name = models.CharField("نام نمایشی", max_length=150)
+    first_name = models.CharField("نام", max_length=150, blank=True)
+    last_name = models.CharField("نام خانوادگی", max_length=150, blank=True)
+    role = models.CharField("نقش", max_length=12, choices=Role.choices, default=Role.SUPPORTER)
+    is_staff = models.BooleanField("دسترسی به مدیریت", default=False, editable=False)
+    is_active = models.BooleanField("فعال", default=True)
     auth_version = models.PositiveIntegerField(default=0, editable=False)
-    date_joined = models.DateTimeField(auto_now_add=True)
+    date_joined = models.DateTimeField("تاریخ عضویت", auto_now_add=True)
 
     USERNAME_FIELD = "login_name"
     REQUIRED_FIELDS = ["display_name"]
     objects = UserManager()
 
     class Meta:
+        verbose_name = "کاربر"
+        verbose_name_plural = "کاربران"
         constraints = [
             models.CheckConstraint(condition=models.Q(role__in=Role.values), name="account_known_role"),
             models.CheckConstraint(
@@ -89,10 +92,12 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 class StudentProfile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="student_profile")
-    student_number = models.CharField(max_length=10, unique=True, validators=[RegexValidator(STUDENT_NUMBER)])
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="student_profile", verbose_name="کاربر")
+    student_number = models.CharField("شماره دانشجویی", max_length=10, unique=True, validators=[RegexValidator(STUDENT_NUMBER)])
 
     class Meta:
+        verbose_name = "مشخصات دانشجو"
+        verbose_name_plural = "مشخصات دانشجویان"
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(student_number__regex=STUDENT_NUMBER),
@@ -106,12 +111,14 @@ class StudentProfile(models.Model):
 
 class SupporterProfile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="supporter_profile")
-    supporter_code = models.CharField(max_length=64, unique=True, validators=[RegexValidator(SUPPORTER_CODE)])
-    contact_email = models.EmailField(blank=True)
-    contact_phone = models.CharField(max_length=32, blank=True)
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="supporter_profile", verbose_name="کاربر")
+    supporter_code = models.CharField("شناسهٔ پشتیبان", max_length=64, unique=True, validators=[RegexValidator(SUPPORTER_CODE)])
+    contact_email = models.EmailField("ایمیل", blank=True)
+    contact_phone = models.CharField("تلفن", max_length=32, blank=True)
 
     class Meta:
+        verbose_name = "مشخصات پشتیبان"
+        verbose_name_plural = "مشخصات پشتیبانان"
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(supporter_code__regex=SUPPORTER_CODE),

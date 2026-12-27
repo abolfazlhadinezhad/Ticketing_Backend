@@ -45,13 +45,9 @@ def admin_entry_view(request):
     django_login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
     request.session[ADMIN_ENTRY_MARK] = entry_marker()
     request.session.set_expiry(api_settings.REFRESH_TOKEN_LIFETIME)
-    response = HttpResponse(status=303, headers={"Location": "/app/admin/analytics"})
+    response = HttpResponse(status=303, headers={"Location": "/admin/"})
     set_refresh_cookie(response, issue_refresh(user, binding=admin_binding(request, user)))
     return response
-
-
-def dashboard_page_access(request):
-    return HttpResponse(status=204 if admin_binding(request) else 403, headers={"Cache-Control": "no-store"})
 
 
 def csrf_failure(request, reason=""):

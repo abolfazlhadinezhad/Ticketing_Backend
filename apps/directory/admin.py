@@ -55,9 +55,9 @@ class SupportAssignmentAdmin(RetainedAdmin):
     def get_readonly_fields(self, request, obj=None):
         return ("team", "section", "subsection", "dispatch_order", "started_at", "ended_at") if obj else ()
 
-    @admin.action(description="End selected routing assignments", permissions=["change"])
+    @admin.action(description="پایان ارجاع‌های انتخاب‌شده", permissions=["change"])
     def end_assignments(self, request, queryset):
         for assignment in queryset.filter(ended_at__isnull=True):
             assignment.ended_at = timezone.now()
             assignment.save(update_fields=["ended_at"])
-            self.log_change(request, assignment, "Ended routing assignment.")
+            self.log_change(request, assignment, "ارجاع پایان یافت.")

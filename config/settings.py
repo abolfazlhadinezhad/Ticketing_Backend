@@ -91,6 +91,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "config" / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -137,6 +138,7 @@ DAISY_SETTINGS = {
     "DONT_SUPPORT_ME": True,
     "X_FRAME_OPTIONS": "DENY",
     "APPS_REORDER": {
+        "token_blacklist": {"name": "مدیریت توکن‌ها", "icon": "fa-solid fa-key"},
         "tickets": {"name": "تیکت‌ها", "icon": "fa-solid fa-ticket", "priority": 60},
         "faq": {"name": "پایگاه دانش", "icon": "fa-solid fa-book-open", "priority": 50},
         "directory": {"name": "ساختار پشتیبانی", "icon": "fa-solid fa-sitemap", "priority": 40},

@@ -89,9 +89,13 @@ class AdminEntryTests(APITestCase):
         self.assertEqual(self.enter(str(12).zfill(10)).status_code, 401)
         response = self.enter()
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(response["Location"], "/app/admin/analytics")
+        self.assertEqual(response["Location"], "/admin/")
         admin = self.client.get("/admin/")
         self.assertContains(admin, "مدیریت پشتیبانی")
+        self.assertContains(admin, "university-mark")
+        self.assertContains(admin, "افزودن پاسخ آماده")
+        self.assertContains(admin, "دسته‌های پرسش‌های متداول")
+        self.assertNotContains(admin, "Token Blacklist")
         self.assertContains(admin, "/static/admin/css/app.")
         self.assertContains(admin, "/static/accounts/admin-theme.css")
         self.assertEqual(admin["X-Frame-Options"], "DENY")
@@ -99,7 +103,6 @@ class AdminEntryTests(APITestCase):
         csrf = self.client.cookies["csrftoken"].value
         self.assertEqual(self.client.post("/admin/json-editor-upload-handler/", HTTP_X_CSRFTOKEN=csrf).status_code, 404)
         self.assertEqual(self.client.get("/admin/login/").status_code, 404)
-        self.assertEqual(self.client.get("/internal/admin-page-access/").status_code, 204)
         session = refresh_admin(self.client)
         self.assertEqual(session.status_code, 200, session.data)
         headers = {"HTTP_AUTHORIZATION": "Bearer " + session.data["access"]}
@@ -124,7 +127,6 @@ class AdminEntryTests(APITestCase):
         replay = APIClient(enforce_csrf_checks=True)
         replay.cookies.update(old_cookies)
         self.assertEqual(replay.get("/admin/").status_code, 404)
-        self.assertEqual(replay.get("/internal/admin-page-access/").status_code, 403)
         self.assertEqual(replay.get(AUTH_ROOT + "admin-access/", **headers).status_code, 401)
         self.assertEqual(refresh_admin(replay).status_code, 401)
 

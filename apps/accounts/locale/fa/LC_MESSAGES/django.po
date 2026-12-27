@@ -1,0 +1,138 @@
+#
+msgid ""
+msgstr ""
+"Language: fa\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Low"
+msgstr "کم"
+
+msgid "Normal"
+msgstr "عادی"
+
+msgid "High"
+msgstr "زیاد"
+
+msgid "Urgent"
+msgstr "فوری"
+
+msgid "Open"
+msgstr "باز"
+
+msgid "In progress"
+msgstr "در حال بررسی"
+
+msgid "Waiting for student"
+msgstr "منتظر پاسخ دانشجو"
+
+msgid "Resolved"
+msgstr "حل‌شده"
+
+msgid "Closed"
+msgstr "بسته‌شده"
+
+msgid "Owner"
+msgstr "ثبت‌کننده"
+
+msgid "Support"
+msgstr "پشتیبان"
+
+msgid "Administrator"
+msgstr "مدیر سامانه"
+
+msgid "Supporter"
+msgstr "پشتیبان"
+
+msgid "Student"
+msgstr "دانشجو"
+
+msgid "Created"
+msgstr "ایجاد شد"
+
+msgid "Assignment changed"
+msgstr "تغییر مسئول"
+
+msgid "Message added"
+msgstr "افزودن پیام"
+
+msgid "Priority changed"
+msgstr "تغییر اولویت"
+
+msgid "Status changed"
+msgstr "تغییر وضعیت"
+
+msgid "Transferred"
+msgstr "انتقال"
+
+msgid "Reopened"
+msgstr "بازگشایی"
+
+msgid "Attachment removed"
+msgstr "حذف پیوست"
+
+msgid "Draft"
+msgstr "پیش‌نویس"
+
+msgid "Published"
+msgstr "منتشرشده"
+
+msgid "Hidden"
+msgstr "پنهان"
+
+msgid "Pending"
+msgstr "در انتظار بررسی"
+
+msgid "Approved"
+msgstr "تأییدشده"
+
+msgid "Rejected"
+msgstr "ردشده"
+
+msgid "Outstanding Token"
+msgstr "توکن صادرشده"
+
+msgid "Outstanding Tokens"
+msgstr "توکن‌های صادرشده"
+
+msgid "Blacklisted Token"
+msgstr "توکن باطل‌شده"
+
+msgid "Blacklisted Tokens"
+msgstr "توکن‌های باطل‌شده"
+
+msgid "Token for %(user)s (%(jti)s)"
+msgstr "توکن %(user)s (%(jti)s)"
+
+msgid "Blacklisted token for %(user)s"
+msgstr "توکن باطل‌شدهٔ %(user)s"
+
+msgid "Type at least two characters to search."
+msgstr "برای جست‌وجو دست‌کم دو نویسه وارد کنید."
+
+msgid "Navigate"
+msgstr "جابجایی"
+
+msgid "Theme"
+msgstr "پوسته"
+
+msgid "Recently opened"
+msgstr "آخرین بازدیدها"
+
+msgid "No results found."
+msgstr "نتیجه‌ای یافت نشد."
+
+msgid "Search is unavailable. Please try again."
+msgstr "جست‌وجو در دسترس نیست. دوباره تلاش کنید."
+
+msgid "Searching…"
+msgstr "در حال جست‌وجو…"
+
+msgid "Search results"
+msgstr "نتایج جست‌وجو"
+
+msgid "Main navigation"
+msgstr "منوی اصلی"
+
+msgid "Resize navigation sidebar"
+msgstr "تغییر عرض نوار کناری"

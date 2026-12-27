@@ -68,7 +68,6 @@ Compose پس از آماده‌شدن PostgreSQL، migrationها را با سر�
 | آدرس از origin محلی `http://127.0.0.1:8080` | کاربرد |
 |---|---|
 | `/` و `/login` | صفحهٔ عمومی و ورود دانشجو و پشتیبان |
-| `/app/admin/analytics` | پنل اختصاصی React پس از احراز هویت مدیر |
 | `/app/tickets` و `/app/notifications` | صندوق تیکت‌ها و اعلان‌ها پس از ورود |
 | `/admin/` | Django Admin با پوستهٔ Django Daisy و امکان انتخاب حالت روشن یا تیره، پس از ورود خصوصی مدیر |
 | `/api/v1/health/` | وضعیت اتصال PostgreSQL |

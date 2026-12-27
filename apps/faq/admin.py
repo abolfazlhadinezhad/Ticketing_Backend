@@ -30,13 +30,13 @@ class FAQPostAdmin(AuditedAdmin, admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at", "published_at")
     actions = ("publish", "unpublish")
 
-    @admin.action(description="Publish selected questions", permissions=["change"])
+    @admin.action(description="انتشار پرسش‌های انتخاب‌شده", permissions=["change"])
     def publish(self, request, queryset):
         self.audit_queryset(request, "FAQ_PUBLISH", queryset)
         now = timezone.now()
         queryset.update(state=PostState.PUBLISHED, published_at=Coalesce("published_at", now), updated_at=now)
 
-    @admin.action(description="Unpublish selected questions", permissions=["change"])
+    @admin.action(description="لغو انتشار پرسش‌های انتخاب‌شده", permissions=["change"])
     def unpublish(self, request, queryset):
         self.audit_queryset(request, "FAQ_HIDE", queryset)
         queryset.update(state=PostState.HIDDEN, updated_at=timezone.now())
@@ -51,7 +51,7 @@ class FAQAttachmentInline(admin.TabularInline):
     def has_add_permission(self, request, obj=None):
         return False
 
-    @admin.display(description="Download")
+    @admin.display(description="دانلود")
     def file_link(self, obj):
         return format_html('<a href="{}">{}</a>', reverse("admin:faq_attachment_download", args=[obj.pk]), obj.file_name)
 
@@ -84,17 +84,17 @@ class FAQAnswerAdmin(AuditedAdmin, admin.ModelAdmin):
         except NotFound as exc:
             raise Http404 from exc
 
-    @admin.action(description="Approve selected answers", permissions=["change"])
+    @admin.action(description="تأیید پاسخ‌های انتخاب‌شده", permissions=["change"])
     def approve(self, request, queryset):
         self.audit_queryset(request, "FAQ_APPROVE", queryset)
         queryset.update(moderation_status=FAQAnswer.Status.APPROVED, updated_at=timezone.now())
 
-    @admin.action(description="Reject selected answers", permissions=["change"])
+    @admin.action(description="رد پاسخ‌های انتخاب‌شده", permissions=["change"])
     def reject(self, request, queryset):
         self.audit_queryset(request, "FAQ_REJECT", queryset)
         queryset.update(moderation_status=FAQAnswer.Status.REJECTED, updated_at=timezone.now())
 
-    @admin.action(description="Hide selected answers", permissions=["change"])
+    @admin.action(description="پنهان کردن پاسخ‌های انتخاب‌شده", permissions=["change"])
     def hide(self, request, queryset):
         self.audit_queryset(request, "FAQ_HIDE", queryset)
         queryset.update(moderation_status=FAQAnswer.Status.HIDDEN, updated_at=timezone.now())

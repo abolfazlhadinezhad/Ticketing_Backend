@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 112">
+  <defs>
+    <linearGradient id="blue" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#4184d1"/>
+      <stop offset="1" stop-color="#124887"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#blue)" d="M48 4 65 14v20L48 44 31 34V14ZM6 43c15-5 30-2 42 5 12-7 27-10 42-5v12c-15-3-30 1-42 9-12-8-27-12-42-9Zm0 22c15-4 30-1 42 7 12-8 27-11 42-7v12c-15-2-29 1-42 10-13-9-27-12-42-10Zm0 23c15-4 30-1 42 7 12-8 27-11 42-7v12c-16-2-29 1-38 10h-8c-9-9-22-12-38-10Z"/>
+</svg>

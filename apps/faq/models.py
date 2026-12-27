@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from django.conf import settings
+from django.utils.translation import gettext_lazy as _
 from django.db import models, router, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -12,21 +13,22 @@ from .file_validation import attachment_path, cover_path, validate_cover
 
 
 class FAQCategory(models.Model):
-    slug = models.SlugField(unique=True, allow_unicode=True)
-    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField("نامک", unique=True, allow_unicode=True)
+    name = models.CharField("نام", max_length=100, unique=True)
 
     class Meta:
+        verbose_name = "دستهٔ پرسش‌های متداول"
+        verbose_name_plural = "دسته‌های پرسش‌های متداول"
         ordering = ["name"]
-        verbose_name_plural = "FAQ categories"
 
     def __str__(self):
         return self.name
 
 
 class PostState(models.TextChoices):
-    DRAFT = "DRAFT", "Draft"
-    PUBLISHED = "PUBLISHED", "Published"
-    HIDDEN = "HIDDEN", "Hidden"
+    DRAFT = "DRAFT", _("Draft")
+    PUBLISHED = "PUBLISHED", _("Published")
+    HIDDEN = "HIDDEN", _("Hidden")
 
 
 class FAQPostQuerySet(models.QuerySet):
@@ -36,22 +38,24 @@ class FAQPostQuerySet(models.QuerySet):
 
 class FAQPost(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    slug = models.SlugField(unique=True, max_length=160, allow_unicode=True)
-    question = models.CharField(max_length=220)
-    excerpt = models.CharField(max_length=360)
-    body = models.TextField()
-    category = models.ForeignKey(FAQCategory, on_delete=models.PROTECT, related_name="posts")
-    state = models.CharField(max_length=9, choices=PostState, default=PostState.DRAFT)
-    is_featured = models.BooleanField(default=False)
-    featured_order = models.PositiveIntegerField(default=0)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-    published_at = models.DateTimeField(null=True, blank=True, editable=False)
-    cover_image = models.FileField(upload_to=cover_path, validators=[validate_cover], blank=True)
+    slug = models.SlugField("نامک", unique=True, max_length=160, allow_unicode=True)
+    question = models.CharField("پرسش", max_length=220)
+    excerpt = models.CharField("خلاصه", max_length=360)
+    body = models.TextField("متن")
+    category = models.ForeignKey(FAQCategory, on_delete=models.PROTECT, related_name="posts", verbose_name="دسته‌بندی")
+    state = models.CharField("وضعیت", max_length=9, choices=PostState, default=PostState.DRAFT)
+    is_featured = models.BooleanField("منتخب", default=False)
+    featured_order = models.PositiveIntegerField("ترتیب نمایش", default=0)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
+    published_at = models.DateTimeField("زمان انتشار", null=True, blank=True, editable=False)
+    cover_image = models.FileField("تصویر روی جلد", upload_to=cover_path, validators=[validate_cover], blank=True)
 
     objects = FAQPostQuerySet.as_manager()
 
     class Meta:
+        verbose_name = "پرسش متداول"
+        verbose_name_plural = "پرسش‌های متداول"
         ordering = ["-published_at", "id"]
         indexes = [models.Index(fields=["state", "-published_at"])]
         constraints = [models.CheckConstraint(condition=~models.Q(slug="featured"), name="faq_post_slug_reserved")]
@@ -93,27 +97,29 @@ class FAQAnswerQuerySet(models.QuerySet):
 
 class FAQAnswer(models.Model):
     class Status(models.TextChoices):
-        PENDING = "PENDING", "Pending"
-        APPROVED = "APPROVED", "Approved"
-        REJECTED = "REJECTED", "Rejected"
-        HIDDEN = "HIDDEN", "Hidden"
+        PENDING = "PENDING", _("Pending")
+        APPROVED = "APPROVED", _("Approved")
+        REJECTED = "REJECTED", _("Rejected")
+        HIDDEN = "HIDDEN", _("Hidden")
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    post = models.ForeignKey(FAQPost, on_delete=models.CASCADE, related_name="answers")
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, editable=False)
-    author_display_name = models.CharField(max_length=150, editable=False)
-    author_kind = models.CharField(
-        max_length=12, choices=[(Role.STUDENT, "Student"), (Role.SUPPORTER, "Supporter")], editable=False,
+    post = models.ForeignKey(FAQPost, on_delete=models.CASCADE, related_name="answers", verbose_name="پرسش")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, editable=False, verbose_name="نویسنده")
+    author_display_name = models.CharField("نام نمایشی نویسنده", max_length=150, editable=False)
+    author_kind = models.CharField("نقش نویسنده",
+        max_length=12, choices=[(Role.STUDENT, Role.STUDENT.label), (Role.SUPPORTER, Role.SUPPORTER.label)], editable=False,
     )
-    is_official = models.BooleanField(default=False, editable=False)
-    body = models.TextField()
-    moderation_status = models.CharField(max_length=8, choices=Status, default=Status.PENDING)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    is_official = models.BooleanField("رسمی", default=False, editable=False)
+    body = models.TextField("متن")
+    moderation_status = models.CharField("وضعیت بررسی", max_length=8, choices=Status, default=Status.PENDING)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
 
     objects = FAQAnswerQuerySet.as_manager()
 
     class Meta:
+        verbose_name = "پاسخ"
+        verbose_name_plural = "پاسخ‌ها"
         ordering = ["-is_official", "-created_at", "id"]
         indexes = [models.Index(fields=["post", "moderation_status", "-created_at"])]
         constraints = [
@@ -130,9 +136,9 @@ class FAQAnswer(models.Model):
 
 class FAQVote(models.Model):
     answer = models.ForeignKey(FAQAnswer, on_delete=models.CASCADE, related_name="votes")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, verbose_name="کاربر")
     guest = models.UUIDField(null=True, blank=True, editable=False)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
 
     class Meta:
         constraints = [
@@ -151,11 +157,13 @@ class FAQAttachment(models.Model):
     answer = models.ForeignKey(FAQAnswer, on_delete=models.CASCADE, related_name="attachments")
     file = models.FileField(upload_to=attachment_path)
     file_name = models.CharField(max_length=120)
-    mime_type = models.CharField(max_length=40)
-    size = models.PositiveIntegerField()
-    created_at = models.DateTimeField(auto_now_add=True)
+    mime_type = models.CharField("نوع فایل", max_length=40)
+    size = models.PositiveIntegerField("حجم")
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
 
     class Meta:
+        verbose_name = "پیوست"
+        verbose_name_plural = "پیوست‌ها"
         ordering = ["created_at", "id"]
 
 
