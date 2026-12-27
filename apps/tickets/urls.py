@@ -4,7 +4,7 @@ from .feedback import Feedback, Reopen
 from .replies import ReplyDetail, ReplyList
 
 from .api import (
-    Assign, AvailableAssignees, ChangePriority, ChangeStatus, Details, Download,
+    ChangePriority, ChangeStatus, Details, Download,
     FilterOptions, History, MessageReads, Messages, Overview, TicketList, Transfer, UploadOptions,
 )
 
@@ -22,8 +22,6 @@ urlpatterns = [
     path("<uuid:pk>/history/", History.as_view(), name="ticket-history"),
     path("<uuid:pk>/status/", ChangeStatus.as_view(), name="ticket-status"),
     path("<uuid:pk>/priority/", ChangePriority.as_view(), name="ticket-priority"),
-    path("<uuid:pk>/assignment/", Assign.as_view(), name="ticket-assignment"),
-    path("<uuid:pk>/assignees/", AvailableAssignees.as_view(), name="ticket-assignees"),
     path("<uuid:pk>/transfer/", Transfer.as_view(), name="ticket-transfer"),
     path("<uuid:pk>/feedback/", Feedback.as_view(), name="ticket-feedback"),
     path("<uuid:pk>/reopen/", Reopen.as_view(), name="ticket-reopen"),

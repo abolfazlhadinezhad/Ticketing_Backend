@@ -12,7 +12,7 @@ def academic_name(first_name="", last_name="", *, full_name=""):
         if len(parts) == 2:
             first_name, last_name = parts
     if not first_name or not last_name or len(first_name) + len(last_name) + 1 > 150:
-        raise ValidationError("Enter both first and last names, up to 150 characters combined.")
+        raise ValidationError("نام و نام خانوادگی را در مجموع تا ۱۵۰ نویسه وارد کنید.")
     return first_name, last_name
 
 

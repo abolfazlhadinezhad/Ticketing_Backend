@@ -84,7 +84,7 @@ class AdminEntryTests(APITestCase):
         self.assertEqual(public_error.status_code, 500)
         self.assertNotIn(self.entry, public_error.content.decode())
 
-    def test_admin_only_can_enter_and_issue_bound_jwt(self):
+    def test_admin_only_can_enter_without_public_tokens(self):
         self.assertEqual(self.enter("ONLY-SUPPORT").status_code, 401)
         self.assertEqual(self.enter(str(12).zfill(10)).status_code, 401)
         response = self.enter()
@@ -103,12 +103,38 @@ class AdminEntryTests(APITestCase):
         csrf = self.client.cookies["csrftoken"].value
         self.assertEqual(self.client.post("/admin/json-editor-upload-handler/", HTTP_X_CSRFTOKEN=csrf).status_code, 404)
         self.assertEqual(self.client.get("/admin/login/").status_code, 404)
-        session = refresh_admin(self.client)
-        self.assertEqual(session.status_code, 200, session.data)
-        headers = {"HTTP_AUTHORIZATION": "Bearer " + session.data["access"]}
-        self.assertEqual(self.client.get(AUTH_ROOT + "admin-access/", **headers).status_code, 204)
-        self.assertEqual(APIClient().get(AUTH_ROOT + "admin-access/", **headers).status_code, 401)
-        self.assertEqual(self.client.get(AUTH_ROOT + "admin-access/", HTTP_AUTHORIZATION="Bearer invalid").status_code, 401)
+        self.assertEqual(refresh_admin(self.client).status_code, 401)
+
+    def test_removed_management_endpoints(self):
+        self.enter()
+        schema = self.client.get("/api/v1/schema/?format=json").json()["paths"]
+        for path in ("auth/admin-access/", "admin/analytics/overview/", "admin/analytics/reviews/", "admin/audit/"):
+            url = "/api/v1/" + path
+            self.assertNotIn(url, schema)
+            self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_create_accounts_from_admin(self):
+        from ..authentication import authenticate_credentials
+
+        self.enter()
+        url = "/admin/accounts/user/add/"
+        self.assertContains(self.client.get(url), "شناسهٔ ورود")
+        for role, identifier, key in [
+            ("STUDENT", "۱۲۳۴۵۶۷۸۹۰", "student:1234567890"),
+            ("SUPPORTER", "desk-20", "supporter:DESK-20"),
+            ("ADMIN", "Desk-21", "desk-21"),
+        ]:
+            fields = {"role": role, "login_name": identifier, "first_name": "علی", "last_name": "رضایی",
+                      "password1": self.password, "password2": self.password}
+            csrf = self.client.cookies["csrftoken"].value
+            result = self.client.post(url, fields, format="multipart", HTTP_X_CSRFTOKEN=csrf)
+            self.assertEqual(result.status_code, 302, result.context["adminform"].form.errors if result.context else None)
+            account = authenticate_credentials(role, key, self.password)
+            self.assertEqual(account.display_name, "علی رضایی")
+            self.assertEqual(account.is_staff, role == "ADMIN")
+            self.assertContains(self.client.get(f"/admin/accounts/user/{account.pk}/change/"), "تغییر رمز عبور")
+            duplicate = self.client.post(url, fields, format="multipart", HTTP_X_CSRFTOKEN=csrf)
+            self.assertContains(duplicate, "قبلاً ثبت شده")
 
     def test_native_no_referrer_form_requires_same_origin_metadata_and_csrf(self):
         for metadata in ({}, {"HTTP_SEC_FETCH_SITE": "cross-site"}, {"HTTP_SEC_FETCH_SITE": "same-site"}):
@@ -117,26 +143,13 @@ class AdminEntryTests(APITestCase):
                                           HTTP_SEC_FETCH_SITE="same-origin").status_code, 403)
         self.assertEqual(self.enter(HTTP_ORIGIN="null", HTTP_SEC_FETCH_SITE="same-origin").status_code, 303)
 
-    def test_logout_invalidates_native_cookie_and_existing_access_and_refresh(self):
+    def test_native_logout_invalidates_session(self):
         self.assertEqual(self.enter().status_code, 303)
-        session = refresh_admin(self.client)
-        old_cookies = self.client.cookies.copy()
-        headers = {"HTTP_AUTHORIZATION": "Bearer " + session.data["access"]}
-        csrf = self.client.get(AUTH_ROOT + "csrf/").data["csrf_token"]
-        self.assertEqual(self.client.post(AUTH_ROOT + "logout/", HTTP_X_CSRFTOKEN=csrf).status_code, 204)
-        replay = APIClient(enforce_csrf_checks=True)
-        replay.cookies.update(old_cookies)
+        replay = APIClient()
+        replay.cookies.update(self.client.cookies)
+        self.client.post("/admin/logout/", HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value)
         self.assertEqual(replay.get("/admin/").status_code, 404)
-        self.assertEqual(replay.get(AUTH_ROOT + "admin-access/", **headers).status_code, 401)
-        self.assertEqual(refresh_admin(replay).status_code, 401)
-
-    def test_native_admin_logout_also_revokes_the_bound_access_token(self):
-        self.assertEqual(self.enter().status_code, 303)
-        session = refresh_admin(self.client)
-        csrf = self.client.get(AUTH_ROOT + "csrf/").data["csrf_token"]
-        self.client.post("/admin/logout/", HTTP_X_CSRFTOKEN=csrf)
-        self.assertEqual(self.client.get(AUTH_ROOT + "admin-access/",
-                                        HTTP_AUTHORIZATION="Bearer " + session.data["access"]).status_code, 401)
+        self.assertEqual(self.client.get("/admin/").status_code, 404)
 
     def test_wrong_passwords_trigger_temporary_admin_limit_across_ips(self):
         for index in range(5):

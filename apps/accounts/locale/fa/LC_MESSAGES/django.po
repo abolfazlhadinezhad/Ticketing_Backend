@@ -136,3 +136,27 @@ msgstr "منوی اصلی"
 
 msgid "Resize navigation sidebar"
 msgstr "تغییر عرض نوار کناری"
+
+msgid "Token Blacklist"
+msgstr "مدیریت توکن‌ها"
+
+msgid "Options"
+msgstr "گزینه‌ها"
+
+msgid "jti"
+msgstr "شناسهٔ توکن"
+
+msgid "user"
+msgstr "کاربر"
+
+msgid "created at"
+msgstr "زمان ایجاد"
+
+msgid "expires at"
+msgstr "زمان انقضا"
+
+msgid "loading"
+msgstr "در حال بارگذاری"
+
+msgid "Change Theme"
+msgstr "تغییر پوسته"

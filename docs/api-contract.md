@@ -34,7 +34,6 @@
 | `POST /auth/refresh/` | cookie refresh، هدر CSRF و بدنهٔ خالی | `200 {access, expires_in, user}` و cookie refresh جدید؛ refresh قدیمیِ ردشده cookie جاری را بازنویسی نمی‌کند |
 | `POST /auth/logout/` | cookie در صورت وجود و هدر CSRF | `204`، ابطال refresh موجود و پاک‌کردن cookie؛ access صادرشده تا انقضا معتبر است مگر نسخهٔ احراز هویت یا وضعیت حساب عوض شده باشد |
 | `GET /auth/me/` | Bearer | `200` با `UserSelf` |
-| `GET /auth/admin-access/` | Bearer مدیر و نشست معتبر متصل | `204` برای مدیر؛ `401` برای توکن نامعتبر و `403` برای نقش غیرمدیر |
 | `POST /auth/password/change/` | Bearer، CSRF و `{current_password,new_password}` | `204`، افزایش `auth_version` برای ابطال توکن‌های قبلی، پاک‌کردن cookie و ورود دوباره |
 
 | `login_type` | بدنهٔ درخواست | شرط ورود |
@@ -42,9 +41,9 @@
 | `STUDENT` | `{login_type, student_id, password}` | شمارهٔ رشته‌ای ۱۰ رقمی در فهرست مجاز دانشجویان |
 | `SUPPORTER` | `{login_type, supporter_code, password}` | شناسهٔ رشته‌ای ثبت‌شده در پروفایل پشتیبان |
 
-رمز اولیهٔ دانشجو و پشتیبان در import از کد ملی ساخته و هش می‌شود. رمز مدیر هنگام ایجاد حساب تعیین می‌شود و برای ورود از فرم خصوصی سمت سرور استفاده می‌کند. درخواست نقش مدیر یا فیلد شناسهٔ نقش دیگر روی API عمومی با `400 validation_error` رد می‌شود. فرم خصوصی در OpenAPI منتشر نمی‌شود. پس از موفقیت، با همان سازوکار JWT، access از طریق refresh نشست فعال به React می‌رسد.
+رمز اولیهٔ دانشجو و پشتیبان در import از کد ملی ساخته و هش می‌شود. رمز مدیر هنگام ایجاد حساب تعیین می‌شود و برای ورود از فرم خصوصی سمت سرور استفاده می‌کند. درخواست نقش مدیر یا فیلد شناسهٔ نقش دیگر روی API عمومی با `400 validation_error` رد می‌شود. فرم خصوصی در OpenAPI منتشر نمی‌شود. مدیریت فقط با نشست جنگو انجام می‌شود.
 
-`UserSelf` شامل `id, display_name, first_name, last_name, role, capabilities` است. برای حساب قدیمی با اطلاعات ناقص، نام یا نام خانوادگی می‌تواند خالی باشد. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` و `can_view_admin_dashboard` هستند و جای مجوز شیء را نمی‌گیرند. عملیات پشتیبان روی تیم و بخش در فاز کاتالوگ به تخصیص و مجوز همان محدوده وابسته است. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
+`UserSelf` شامل `id, display_name, first_name, last_name, role, capabilities` است. برای حساب قدیمی با اطلاعات ناقص، نام یا نام خانوادگی می‌تواند خالی باشد. قابلیت‌های سطح رابط `can_create_ticket`، `can_support_tickets`، `can_post_faq_answer` هستند و جای مجوز شیء را نمی‌گیرند. عملیات پشتیبان روی تیم و بخش در فاز کاتالوگ به تخصیص و مجوز همان محدوده وابسته است. `expires_in` بر حسب ثانیه است. مسیرهای عمومی FAQ از Bearer اختیاری برای فیلد رأی کاربر استفاده می‌کنند.
 
 ## کاتالوگ مسیریابی
 
@@ -71,19 +70,17 @@
 | `POST /tickets/{ticket_id}/messages/` | `{body}` یا multipart با `body` و `attachments` تکرارشونده | `201 TicketMessage` |
 | `GET /tickets/{ticket_id}/history/` | صفحه‌بندی | `200`، فهرست صعودی `TicketEvent` |
 | `POST /tickets/{ticket_id}/status/` | `{status}` | `200 TicketDetail` |
-| `POST /tickets/{ticket_id}/priority/` | `{priority}` | `200 TicketDetail`؛ پشتیبان مجاز یا مدیر |
-| `POST /tickets/{ticket_id}/assignment/` | `{assignee_id}`؛ `null` برای تخصیص گروهی تیم جاری | `200 TicketDetail`؛ مدیر |
-| `GET /tickets/{ticket_id}/assignees/` | فهرست صفحه‌دار افراد واجد شرایط تیم تیکت | `200`؛ مدیر دارای مجوز تخصیص |
+| `POST /tickets/{ticket_id}/priority/` | `{priority}` | `200 TicketDetail`؛ پشتیبان مجاز |
 | `POST /tickets/{ticket_id}/transfer/` | `{system_id,section_id,subsection_id,assignee_id?,reason}`؛ دلیل کوتاه و اجباری | `204`؛ مجوز فرستنده ممکن است با انتقال پایان یابد |
 | `GET /tickets/{ticket_id}/attachments/{attachment_id}/download/` | Bearer؛ فایل باید متعلق به یکی از پیام‌های همان تیکت باشد | `200` stream باینری؛ `Content-Disposition: attachment`، `X-Content-Type-Options: nosniff` و `Cache-Control: private, no-store` |
-| `GET /tickets/{ticket_id}/feedback/` | ثبت‌کننده یا مدیر | `200` آرایهٔ بازخوردهای چرخه‌ها |
+| `GET /tickets/{ticket_id}/feedback/` | ثبت‌کننده | `200` آرایهٔ بازخوردهای چرخه‌ها |
 | `PUT /tickets/{ticket_id}/feedback/` | `{rating,comment,tags}`؛ دانشجوی مالک پس از بستن توسط دانشجو یا پشتیبان | `201` ثبت قطعی، `409` برای تیکت باز یا ثبت تکراری، `403` برای نقش یا بستن غیرمجاز |
 | `POST /tickets/{ticket_id}/reopen/` | فقط برای سازگاری با نسخهٔ قبلی | `409 reopen_unavailable` برای مالک دانشجو، بدون تغییر وضعیت |
 | `POST /tickets/{ticket_id}/messages/read/` | `{message_ids: []}` تا ۱۰۰ شناسهٔ قابل مشاهده | `204`، زمان اولین مشاهده حفظ می‌شود |
-| `GET/POST /tickets/saved-replies/` | `q,category,ticket_id` برای فهرست مجاز، پشتیبان برای پاسخ شخصی، مدیر برای تیم | فهرست صفحه‌دار یا `201` |
+| `GET/POST /tickets/saved-replies/` | `q,category,ticket_id` برای فهرست مجاز، پشتیبان برای پاسخ شخصی | فهرست صفحه‌دار یا `201` |
 | `GET/PATCH/DELETE /tickets/saved-replies/{id}/` | دامنهٔ پاسخ شخصی و مشترک | دریافت، ویرایش یا حذف طبق مجوز |
 
-`scope` پیش‌فرض برای دانشجو `mine`، برای پشتیبان `queue` و برای مدیر `all` است. `mine` تیکت‌های ثبت‌شدهٔ کاربر برای خودش، `queue` تیکت‌های دیگران در محدودهٔ تخصیص پشتیبان و `all` فقط برای مدیر است. قبل از فیلتر یا صفحه‌بندی، queryset به دامنهٔ مجاز محدود می‌شود.
+`scope` پیش‌فرض برای دانشجو `mine`، برای پشتیبان `queue` است. `mine` تیکت‌های ثبت‌شدهٔ کاربر برای خودش، `queue` تیکت‌های دیگران در محدودهٔ تخصیص پشتیبان است. قبل از فیلتر یا صفحه‌بندی، queryset به دامنهٔ مجاز محدود می‌شود.
 
 | نوع | فیلدهای پاسخ |
 |---|---|
@@ -97,7 +94,7 @@
 
 `route` شامل `system,section,subsection` و هر جزء از نوع `{id,name}` است. `assigned_team` از نوع `{id,name}` و `assignee` از نوع `PersonSummary` یا null است. enum اولویت `LOW`، `NORMAL`، `HIGH` و `URGENT` است. مقادیر `author_kind` پیام در [طرح دیتابیس](database-design.md) آمده‌اند. رخدادهای ایجاد و بستن snapshot مسیر، تیم و مسئول همان لحظه را نگه می‌دارند تا گزارش پس از تغییر مسیریابی نیز قابل محاسبه بماند.
 
-گذارهای پشتیبان مجاز یا مدیر شامل `OPEN → IN_PROGRESS, WAITING_FOR_STUDENT, RESOLVED`، `IN_PROGRESS → WAITING_FOR_STUDENT, RESOLVED`، `WAITING_FOR_STUDENT → IN_PROGRESS, RESOLVED` و `RESOLVED → IN_PROGRESS, CLOSED` هستند. ثبت‌کننده از هر وضعیت غیربسته می‌تواند تیکت را ببندد. وضعیت `CLOSED` نهایی است. هر تیکت فقط یک بازخورد غیرقابل‌ویرایش می‌پذیرد. سوابق قبلی حفظ می‌شوند. تکرار درخواست بستن رخداد تکراری ایجاد نمی‌کند.
+گذارهای پشتیبان مجاز شامل `OPEN → IN_PROGRESS, WAITING_FOR_STUDENT, RESOLVED`، `IN_PROGRESS → WAITING_FOR_STUDENT, RESOLVED`، `WAITING_FOR_STUDENT → IN_PROGRESS, RESOLVED` و `RESOLVED → IN_PROGRESS, CLOSED` هستند. ثبت‌کننده از هر وضعیت غیربسته می‌تواند تیکت را ببندد. وضعیت `CLOSED` نهایی است. هر تیکت فقط یک بازخورد غیرقابل‌ویرایش می‌پذیرد. سوابق قبلی حفظ می‌شوند. تکرار درخواست بستن رخداد تکراری ایجاد نمی‌کند.
 
 عنوان تیکت پس از trim باید ۱ تا ۲۰۰ کاراکتر، متن پیام ۱ تا ۱۰٬۰۰۰ و دلیل انتقال ۱ تا ۵۰۰ کاراکتر باشد. در ایجاد تیکت حذف `assignee_id` به معنای ارسال گروهی و حذف `priority` به معنای `NORMAL` است. در multipart، فیلد مسئول اختیاری در صورت انتخاب‌نشدن ارسال نمی‌شود.
 
@@ -134,9 +131,6 @@
 | `GET /notifications/` | `unread=true\|false` اختیاری و صفحه‌بندی | `200`، فهرست `{id,kind,title,subject,body,link,created_at,read_at}` برای کاربر جاری |
 | `GET /notifications/unread-count/` | — | `200 {unread_count}` |
 | `POST /notifications/tickets/{ticket_id}/opened/` | پس از نمایش موفق جزئیات | `204`، ثبت اولین خواندن اعلان‌های همان تیکت برای کاربر جاری، `404` برای تیکت خارج از دسترس |
-| `GET /admin/analytics/overview/` | `date_from,date_to` از نوع تاریخ | کارت وضعیت‌ها، توزیع اولویت و ساختار، روند روزانه و آمار بازخورد |
-| `GET /admin/analytics/reviews/` | همان بازه و صفحه‌بندی | نقدهای متنی در بازه |
-| `GET /admin/audit/` | صفحه‌بندی، فقط مدیر | رخدادهای مدیریتی و شناسهٔ موجودیت |
 | `GET /health/` | — | `200 {status:"ok"}` برای readiness سالم و `503 {status:"unavailable"}` در قطع DB؛ بدون جزئیات زیرساخت |
 
 بازهٔ تاریخ ابتدا و انتها را شامل می‌شود. پیش‌فرض ۳۰ روز و سقف ۳۶۶ روز است. حجم تیکت بر اساس زمان ایجاد و نمای جاری وضعیت و تخصیص محاسبه می‌شود. بازخورد با تاریخ ثبت و انتساب محفوظ چرخه گزارش می‌شود. تیکت فردی در میانگین فرد و تیکت گروهی در میانگین تیم می‌آید. فقط اعلان‌های دریافت‌کننده‌ای که هنوز مجوز مشاهدهٔ تیکت دارد نمایش داده می‌شوند.

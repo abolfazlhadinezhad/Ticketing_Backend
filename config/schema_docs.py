@@ -30,7 +30,7 @@ OPERATIONS = {
     "POST /auth/logout/": (
         "Sign out of the current session",
         "Send the `X-CSRFToken` header. No body is required. If present, the current refresh token is "
-        "revoked and its cookie is cleared. An associated administrator session is also closed. "
+        "revoked and its cookie is cleared. "
         "Returns `204`.",
     ),
     "GET /auth/me/": (
@@ -38,12 +38,6 @@ OPERATIONS = {
         "Requires a Bearer access token. A `200` returns the account ID, display name, first and last "
         "names, role, and capabilities. Name fields may be empty for older accounts with incomplete "
         "records. An invalid token returns `401`.",
-    ),
-    "GET /auth/admin-access/": (
-        "Verify administrator access",
-        "Requires an administrator Bearer access token bound to a valid administrator session. "
-        "Returns `204` when access is allowed, `401` for an invalid token, or `403` when the account "
-        "lacks permission.",
     ),
     "POST /auth/password/change/": (
         "Change the current account password",
@@ -139,38 +133,26 @@ OPERATIONS = {
     ),
     "POST /tickets/{}/status/": (
         "Change ticket status",
-        "Send the new `status`. The requester can close their ticket. Authorized supporters and "
-        "administrators can apply permitted status transitions. A `200` returns the updated ticket, "
+        "Send the new `status`. The requester can close their ticket. Authorized supporters "
+        "can apply permitted status transitions. A `200` returns the updated ticket, "
         "`403` indicates denied access, and `409` indicates an invalid transition.",
     ),
     "POST /tickets/{}/priority/": (
         "Change ticket priority",
-        "An authorized supporter or administrator can send `priority` as `LOW`, `NORMAL`, `HIGH`, or "
+        "An authorized supporter can send `priority` as `LOW`, `NORMAL`, `HIGH`, or "
         "`URGENT`. Returns `200` with the updated ticket. An invalid value returns `400` and a "
         "disallowed action returns `403`.",
     ),
-    "POST /tickets/{}/assignment/": (
-        "Assign a ticket within its current team",
-        "Administrators can send the UUID of an active supporter on the current team in "
-        "`assignee_id`. Send `null` to assign the ticket to the team. Returns `200` with the updated "
-        "ticket, `400` for an ineligible assignee, or `403` for a disallowed action.",
-    ),
-    "GET /tickets/{}/assignees/": (
-        "List assignees on the current ticket team",
-        "Requires administrator assignment permission. A paginated `200` returns the UUIDs and names "
-        "of active supporters on the current team. Use a returned UUID when assigning the ticket. An "
-        "inaccessible ticket returns `404`.",
-    ),
     "POST /tickets/{}/transfer/": (
         "Transfer a ticket to another route",
-        "An authorized supporter or administrator can send the destination system and section IDs, "
+        "An authorized supporter can send the destination system and section IDs, "
         "with optional subsection and assignee IDs. A `reason` is required. Returns `204` after "
         "transfer and rechecks the previous team's access. An invalid destination or assignee returns "
         "`400`.",
     ),
     "GET /tickets/{}/feedback/": (
         "List feedback across ticket cycles",
-        "The requester and administrators can read the ticket's feedback. A `200` returns ratings, "
+        "Requesters can read the ticket's feedback. A `200` returns ratings, "
         "comments, and tags for each cycle. Reopening preserves previous feedback. A disallowed "
         "action returns `403` and an inaccessible ticket returns `404`.",
     ),
@@ -194,14 +176,13 @@ OPERATIONS = {
     ),
     "GET /tickets/saved-replies/": (
         "Search saved replies",
-        "Supporters can read personal replies and replies for their active teams. Administrators can "
-        "read team replies. Optional `q`, `category`, and `ticket_id` filters narrow the paginated "
+        "Supporters can read personal replies and replies for their active teams."
+        " Optional `q`, `category`, and `ticket_id` filters narrow the paginated "
         "`200` response.",
     ),
     "POST /tickets/saved-replies/": (
         "Create a saved reply",
-        "Send a title and body. Supporters create personal replies, and administrators must specify a "
-        "team. A `201` returns the saved reply. Invalid input returns `400`, and a disallowed action "
+        "Send a title and body. Supporters create personal replies. A `201` returns the saved reply. Invalid input returns `400`, and a disallowed action "
         "returns `403`.",
     ),
     "GET /tickets/saved-replies/{}/": (
@@ -212,19 +193,18 @@ OPERATIONS = {
     "PUT /tickets/saved-replies/{}/": (
         "Replace a saved reply",
         "Send the full set of required fields for the reply. Supporters can edit their personal "
-        "replies and administrators can edit team replies. Returns `200` with the updated reply or "
+        "replies. Returns `200` with the updated reply or "
         "`404` when it is missing or outside the caller's edit scope.",
     ),
     "PATCH /tickets/saved-replies/{}/": (
         "Update selected saved reply fields",
         "Pass the saved reply UUID and only the fields to change. Supporters can edit their personal "
-        "replies and administrators can edit team replies. Returns `200` with the updated reply or "
+        "replies. Returns `200` with the updated reply or "
         "`400` for invalid fields.",
     ),
     "DELETE /tickets/saved-replies/{}/": (
         "Delete a saved reply",
-        "Pass the saved reply UUID. Supporters can delete their personal replies and administrators "
-        "can delete team replies. Returns `204` without a body, or `404` for a missing or "
+        "Pass the saved reply UUID. Supporters can delete their personal replies. Returns `204` without a body, or `404` for a missing or "
         "inaccessible reply.",
     ),
     "GET /faq/categories/": (
@@ -327,24 +307,6 @@ OPERATIONS = {
         "Mark all visible notifications as read",
         "Requires a Bearer token. No body is required. Marks all visible notifications for the "
         "current account as read. A `200` returns the remaining unread count.",
-    ),
-    "GET /admin/analytics/overview/": (
-        "Get administrator dashboard metrics",
-        "Requires an administrator with a valid bound session. Optional `date_from` and `date_to` use "
-        "`YYYY-MM-DD`. A `200` returns ticket counts, status and priority breakdowns, daily trends, "
-        "and feedback metrics. The default range is 30 days and the maximum is 366.",
-    ),
-    "GET /admin/analytics/reviews/": (
-        "List written feedback for the administrator dashboard",
-        "Requires an administrator with a valid bound session. Use optional `date_from` and `date_to` "
-        "for an inclusive range. A paginated `200` returns submitted ratings and written feedback. An "
-        "invalid date or range returns `400`.",
-    ),
-    "GET /admin/audit/": (
-        "List administrator audit events",
-        "Requires an administrator with a valid bound session. A paginated `200` returns "
-        "administrative actions with their actor, operation type, entity ID, and timestamp. A caller "
-        "without permission receives `403`.",
     ),
 }
 

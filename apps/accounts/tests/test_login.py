@@ -53,7 +53,6 @@ class LoginTests(APITestCase):
         self.assertEqual(current.data["role"], Role.STUDENT)
         self.assertEqual((current.data["first_name"], current.data["last_name"]), ("Test", "Student"))
         self.assertTrue(current.data["capabilities"]["can_create_ticket"])
-        self.assertFalse(current.data["capabilities"]["can_view_admin_dashboard"])
         self.assertNotIn("login_name", current.data)
 
     def test_supporter_code_preserves_leading_zeroes(self):
@@ -91,10 +90,8 @@ class LoginTests(APITestCase):
         path = "/" + token_urlsafe(32)
         with override_settings(ADMIN_ENTRY_PATH=path):
             self.assertEqual(enter_admin(self.client, path, "test-support", "test-admin-password").status_code, 303)
-            admin = refresh_admin(self.client)
-        self.assertEqual(admin.status_code, 200, admin.data)
-        self.assertEqual(admin.data["user"]["role"], Role.ADMIN)
-        self.assertTrue(admin.data["user"]["capabilities"]["can_view_admin_dashboard"])
+            self.assertEqual(refresh_admin(self.client).status_code, 401)
+            self.assertEqual(self.client.get("/admin/").status_code, 200)
 
     def test_removed_role_and_credentials_from_another_role_are_rejected(self):
         for payload, field in (

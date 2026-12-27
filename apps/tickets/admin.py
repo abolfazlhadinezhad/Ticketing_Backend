@@ -1,7 +1,9 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.db import transaction
+from django.template.response import TemplateResponse
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import path, reverse
 from django.utils.html import format_html
 from rest_framework.exceptions import NotFound
@@ -9,7 +11,9 @@ from rest_framework.exceptions import NotFound
 from apps.attachments.downloads import private_file
 from apps.audit.service import AuditedAdmin
 
-from .models import MessageRead, SavedReply, Ticket, TicketAttachment, TicketEvent, TicketFeedback, TicketMessage
+from config.api_errors import RequestError
+from .admin_forms import CreateTicketForm, UpdateTicketForm
+from .models import Status, MessageRead, SavedReply, Ticket, TicketAttachment, TicketEvent, TicketFeedback, TicketMessage
 from .workflow import record
 
 
@@ -25,11 +29,66 @@ class AuditAdmin(admin.ModelAdmin):
 
 
 @admin.register(Ticket)
-class TicketAdmin(AuditAdmin):
-    list_display = ("ticket_number", "subject", "status", "priority", "assigned_team", "updated_at")
-    list_filter = ("status", "priority", "section", "assigned_team")
+class TicketAdmin(AuditedAdmin, admin.ModelAdmin):
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def add_view(self, request, form_url="", extra_context=None):
+        return self.editor(request)
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        return self.editor(request, object_id)
+
+    @transaction.atomic
+    def editor(self, request, object_id=None):
+        data = request.POST if request.method == "POST" else None
+        ticket = None
+        if object_id is None:
+            if not self.has_add_permission(request):
+                raise PermissionDenied
+            form = CreateTicketForm(data)
+        else:
+            query = self.get_queryset(request)
+            if data is not None:
+                query = query.select_for_update()
+            ticket = get_object_or_404(query, pk=object_id)
+            if not self.has_view_or_change_permission(request, ticket):
+                raise PermissionDenied
+            editable = ticket.status != Status.CLOSED and self.has_change_permission(request, ticket)
+            if data is not None and not editable:
+                raise PermissionDenied
+            form = UpdateTicketForm(ticket, data) if editable else None
+        if form and form.is_valid():
+            try:
+                with transaction.atomic():
+                    if ticket:
+                        form.apply(request.user)
+                        self.log_change(request, ticket, "به‌روزرسانی تیکت")
+                    else:
+                        ticket = form.create(request.user)
+                        self.log_addition(request, ticket, "ثبت تیکت برای دانشجو")
+            except RequestError as exc:
+                form.add_error(None, {
+                    "invalid_route": "زیربخش انتخاب‌شده به این بخش تعلق ندارد.",
+                    "invalid_assignee": "پشتیبان انتخاب‌شده عضو تیم فعال این مسیر نیست.",
+                    "route_unavailable": "برای این مسیر تیم فعال دارای پشتیبان تعریف نشده است.",
+                }.get(exc.get_codes(), "انجام این تغییر مجاز نیست."))
+            else:
+                messages.success(request, "تیکت ذخیره شد.")
+                return redirect("admin:tickets_ticket_change", ticket.pk)
+        request.current_app = self.admin_site.name
+        return TemplateResponse(request, "admin/ticket_editor.html", {
+            **self.admin_site.each_context(request), "title": str(ticket) if ticket else "ثبت تیکت",
+            "ticket": ticket, "form": form,
+            "conversation": ticket.messages.filter(is_internal=False).select_related("author").prefetch_related("attachments") if ticket else [],
+            "events": ticket.events.filter(is_internal=False).select_related("actor") if ticket else [],
+        })
+
+
+    list_display = ("ticket_number", "subject", "created_by", "assignee", "status", "priority", "assigned_team", "updated_at")
+    list_filter = ("status", "priority", "section", "assigned_team", "created_at")
     search_fields = ("ticket_number", "subject", "created_by__display_name")
-    list_select_related = ("assigned_team",)
+    list_select_related = ("assigned_team", "created_by", "assignee")
 
 
 @admin.register(TicketMessage)
@@ -73,7 +132,7 @@ class AttachmentAdmin(AuditedAdmin, AuditAdmin):
 
     @admin.display(description="دانلود")
     def download_link(self, item):
-        return format_html('<a href="{}">Download</a>', reverse("admin:tickets_attachment_download", args=[item.pk]))
+        return format_html('<a href="{}">دانلود</a>', reverse("admin:tickets_attachment_download", args=[item.pk]))
 
     def download(self, request, pk):
         item = get_object_or_404(self.get_queryset(request), pk=pk)
@@ -118,16 +177,29 @@ class SavedReplyAdmin(AuditedAdmin, admin.ModelAdmin):
 
 @admin.register(TicketFeedback)
 class FeedbackAdmin(AuditAdmin):
-    list_display = ("ticket", "cycle", "rating", "team", "supporter", "active")
+    fields = ("ticket", "student", "team", "supporter", "cycle", "rating", "comment",
+              "feedback_tags", "active", "created_at", "updated_at")
+    readonly_fields = ("feedback_tags",)
+
+    @admin.display(description="برچسب‌ها")
+    def feedback_tags(self, obj):
+        from apps.reporting.reports import TAG_LABELS
+        return "، ".join(TAG_LABELS.get(key, key) for key in obj.tags)
+
+    list_display = ("ticket", "cycle", "rating", "comment", "team", "supporter", "active")
     list_filter = ("rating", "active", "team")
-    search_fields = ("ticket__ticket_number",)
+    search_fields = ("ticket__ticket_number", "comment", "student__display_name")
     list_select_related = ("ticket", "team", "supporter")
 
 
 @admin.register(MessageRead)
 class ReceiptAdmin(AuditAdmin):
-    list_display = ("message_id", "reader", "read_at")
+    @admin.display(description="پیام", ordering="message_id")
+    def message_label(self, obj):
+        return obj.message.body[:70]
+
+    list_display = ("message_label", "reader", "read_at")
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(message__is_internal=False)
-    list_select_related = ("reader",)
+    list_select_related = ("reader", "message")

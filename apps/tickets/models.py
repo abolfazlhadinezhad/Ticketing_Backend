@@ -83,6 +83,9 @@ class Ticket(models.Model):
 
 
 class TicketMessage(models.Model):
+    def __str__(self):
+        return f"{self.ticket.ticket_number} · {self.author}"
+
     class Kind(models.TextChoices):
         OWNER = "OWNER", _("Owner")
         SUPPORT = "SUPPORT", _("Support")
@@ -106,6 +109,9 @@ class TicketMessage(models.Model):
 
 
 class MessageRead(models.Model):
+    def __str__(self):
+        return f"{self.reader} · {self.message.ticket.ticket_number}"
+
     message = models.ForeignKey(TicketMessage, models.CASCADE, related_name="reads", verbose_name="پیام")
     reader = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, verbose_name="مشاهده‌کننده")
     read_at = models.DateTimeField("زمان مشاهده", auto_now_add=True)
@@ -117,6 +123,9 @@ class MessageRead(models.Model):
 
 
 class TicketEvent(models.Model):
+    def __str__(self):
+        return f"{self.ticket.ticket_number} · {self.get_kind_display()}"
+
     class Kind(models.TextChoices):
         CREATED = "CREATED", _("Created")
         ASSIGNMENT_CHANGED = "ASSIGNMENT_CHANGED", _("Assignment changed")
@@ -145,6 +154,9 @@ class TicketEvent(models.Model):
 
 
 class TicketAttachment(models.Model):
+    def __str__(self):
+        return self.original_name
+
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     message = models.ForeignKey(TicketMessage, models.CASCADE, related_name="attachments", verbose_name="پیام")
     file = models.FileField(upload_to="tickets/attachments/")
@@ -160,6 +172,9 @@ class TicketAttachment(models.Model):
 
 
 class TicketFeedback(models.Model):
+    def __str__(self):
+        return f"{self.ticket.ticket_number} · {self.rating}"
+
     ticket = models.ForeignKey(Ticket, models.PROTECT, related_name="feedback_entries", verbose_name="تیکت")
     student = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="+", verbose_name="دانشجو")
     team = models.ForeignKey("directory.SupportTeam", models.PROTECT, verbose_name="تیم")
@@ -191,6 +206,9 @@ def remove_ticket_file(sender, instance, using, **kwargs):
 
 
 class SavedReply(models.Model):
+    def __str__(self):
+        return self.title
+
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, null=True, blank=True, verbose_name="مالک")
     team = models.ForeignKey("directory.SupportTeam", models.PROTECT, null=True, blank=True, verbose_name="تیم")

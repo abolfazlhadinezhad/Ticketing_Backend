@@ -7,7 +7,8 @@ from .models import Notification
 
 @admin.register(Notification)
 class NotificationAdmin(AuditAdmin):
-    list_display = ("kind", "recipient", "created_at", "read_at")
-    list_filter = ("kind", "read_at")
+    fields = ("title", "recipient", "created_at", "read_at")
+    list_display = ("title", "recipient", "created_at", "read_at")
+    list_filter = ("title", "read_at")
     search_fields = ("recipient__display_name",)
     list_select_related = ("recipient", "event")

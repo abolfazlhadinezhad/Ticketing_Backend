@@ -82,7 +82,7 @@ def determine_destination(data):
     return section, subsection, resolve_assignment(section, subsection, assignee), assignee
 
 
-def initial_ticket(actor, data):
+def initial_ticket(actor, data, *, operator=None):
     if not can_create_ticket(actor):
         raise PermissionDenied()
     section, subsection, team, assignee = determine_destination(data)
@@ -90,6 +90,7 @@ def initial_ticket(actor, data):
         created_by=actor, section=section, subsection=subsection, assigned_team=team, assignee_id=assignee,
         subject=data["subject"], priority=data["priority"],
     )
+    actor = operator or actor
     record(ticket, actor, TicketEvent.Kind.CREATED, route_snapshot(ticket), notify="team")
     record(ticket, actor, TicketEvent.Kind.ASSIGNMENT_CHANGED, {"from": None, "to": route_snapshot(ticket)})
     return ticket

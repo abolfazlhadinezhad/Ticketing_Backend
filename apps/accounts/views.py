@@ -15,7 +15,7 @@ from .admin_entry import ADMIN_ENTRY_MARK
 from .authentication import authenticate_credentials, issue_refresh
 from .identifiers import login_name_for
 from .passwords import change_password
-from .permissions import IsAdministrator, user_capabilities
+from .permissions import user_capabilities
 from .quotas import enforce_login_quota
 from .serializers import (
     LOGIN_SERIALIZERS, CSRFSerializer, LoginResultSerializer, LoginTypeSerializer, PasswordChangeSerializer,
@@ -58,9 +58,9 @@ def set_refresh_cookie(response, refresh):
         secure=settings.SECURE_COOKIES, samesite="Lax",
         max_age=int(api_settings.REFRESH_TOKEN_LIFETIME.total_seconds()),
     )
-def clear_session_response(request):
-    if ADMIN_ENTRY_MARK in request.session:
-        django_logout(request._request)
+
+
+def clear_session_response():
     response = Response(status=204)
     response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH, samesite="Lax")
     return response
@@ -139,7 +139,7 @@ class RefreshView(CookiePostView):
     @extend_schema(parameters=[CSRF_HEADER, REFRESH_PARAMETER], request=None,
                    responses={200: SessionSerializer, 401: ErrorSerializer, 403: ErrorSerializer})
     def post(self, request):
-        session = rotate_refresh(request.COOKIES.get(REFRESH_COOKIE), request)
+        session = rotate_refresh(request.COOKIES.get(REFRESH_COOKIE))
         if session is None:
             raise RequestError(401, "invalid_refresh", "Invalid refresh session.")
         return session_response(*session)
@@ -153,7 +153,7 @@ class LogoutView(CookiePostView):
                    responses={204: None, 403: ErrorSerializer})
     def post(self, request):
         revoke_refresh(request.COOKIES.get(REFRESH_COOKIE))
-        return clear_session_response(request)
+        return clear_session_response()
 
 
 class PasswordChangeView(CookiePostView):
@@ -163,12 +163,4 @@ class PasswordChangeView(CookiePostView):
         serializer = PasswordChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         change_password(request.user.pk, request.auth, **serializer.validated_data)
-        return clear_session_response(request)
-
-
-class AdminAccessView(AuthView):
-    permission_classes = [IsAdministrator]
-
-    @extend_schema(responses={204: None, 401: ErrorSerializer, 403: ErrorSerializer})
-    def get(self, request):
-        return Response(status=204)
+        return clear_session_response()

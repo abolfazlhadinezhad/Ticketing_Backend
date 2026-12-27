@@ -25,7 +25,7 @@ class UserManager(BaseUserManager):
             login_name = login_name.removeprefix(f"{role.lower()}:")
         canonical_name = login_name_for(role, login_name)
         if canonical_name is None:
-            raise ValueError("Invalid login name for the selected role.")
+            raise ValueError("شناسهٔ ورود برای این نقش معتبر نیست.")
         extra_fields["role"] = role
         user = self.model(login_name=canonical_name, display_name=display_name, **extra_fields)
         user.set_password(password)
@@ -72,7 +72,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         identifier = self.login_name.removeprefix(f"{self.role.lower()}:")
         canonical_name = login_name_for(self.role, identifier)
         if canonical_name is None:
-            raise ValidationError({"login_name": "Invalid login name for the selected role."})
+            raise ValidationError({"login_name": "شناسهٔ ورود برای این نقش معتبر نیست."})
         # A migrated supporter may retain an unprefixed internal key. Their
         # profile, rather than that legacy key, controls admission.
         if self._state.adding or self.role != Role.SUPPORTER:

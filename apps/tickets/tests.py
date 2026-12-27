@@ -416,13 +416,10 @@ class TicketTests(APITestCase):
         self.as_user(self.admin)
         priority = reverse("ticket-priority", args=[ticket["id"]])
         self.assertEqual(self.client.post(priority, {"priority": "URGENT", "token": "private-value"}, format="json").status_code, 200)
-        endpoint = reverse("audit-list")
-        audit = self.client.get(endpoint).data["results"][0]
-        self.assertEqual(audit["entity_id"], ticket["id"])
-        self.assertEqual(audit["action"], "ChangePriority")
-        self.assertNotIn("private-value", str(audit))
-        self.as_user(self.supporter)
-        self.assertEqual(self.client.get(endpoint).status_code, 403)
+        from apps.audit.models import AuditLog
+        audit = AuditLog.objects.get(action="ChangePriority")
+        self.assertEqual(audit.entity_id, ticket["id"])
+        self.assertNotIn("private-value", str(audit.metadata))
 
     def test_analytics_respects_period_attribution_and_admin_permission(self):
         from .models import TicketFeedback
@@ -432,16 +429,51 @@ class TicketTests(APITestCase):
         for ticket in (individual, group):
             self.client.post(reverse("ticket-status", args=[ticket["id"]]), {"status": "CLOSED"}, format="json")
             self.client.put(reverse("ticket-feedback", args=[ticket["id"]]), {"rating": 4, "comment": "Works"}, format="json")
-        endpoint = reverse("analytics-overview")
-        self.assertEqual(self.client.get(endpoint).status_code, 403)
-        self.as_user(self.admin)
-        data = self.client.get(endpoint)
-        self.assertEqual(data.status_code, 200, data.data)
-        self.assertEqual(data.data["status"]["CLOSED"], 2)
-        self.assertEqual(data.data["feedback"]["count"], TicketFeedback.objects.count())
-        self.assertEqual(data.data["teams"][0]["feedback_count"], 1)
-        self.assertEqual(data.data["supporters"][0]["feedback_count"], 1)
-        self.assertEqual(self.client.get(reverse("analytics-reviews")).data["count"], 2)
-        old = self.client.get(endpoint, {"date_from": "2000-01-01", "date_to": "2000-01-03"})
-        self.assertEqual(old.data["total"], 0)
-        self.assertEqual(len(old.data["trends"]), 3)
+        from apps.reporting.reports import overview
+        from django.utils import timezone
+        today = timezone.localdate()
+        data = overview({"date_from": today, "date_to": today})
+        self.assertEqual(data["status"]["CLOSED"], 2)
+        self.assertEqual(data["feedback"]["count"], TicketFeedback.objects.count())
+        self.assertEqual(data["teams"][0]["feedback_count"], 1)
+        self.assertEqual(data["supporters"][0]["feedback_count"], 1)
+
+    def test_native_ticket_workflow(self):
+        user = User.objects.create_superuser("desk-admin", "مدیر", "private-test-password")
+        entry = "/" + token_urlsafe(32)
+        with override_settings(ADMIN_ENTRY_PATH=entry):
+            native = APIClient()
+            enter_admin(native, entry, user.login_name, "private-test-password")
+            self.assertContains(native.get("/admin/"), "گزارش پشتیبانی")
+            url = reverse("admin:tickets_ticket_add")
+            self.assertContains(native.get(url), "دانشجوی صاحب تیکت")
+            fields = {"owner": self.owner.pk, "section": self.section.pk, "body": "درخواست",
+                      "priority": "NORMAL", "subject": "آزمایش"}
+            self.assertContains(native.post(url, {**fields, "assignee": self.destination.pk}), "عضو تیم فعال")
+            self.assertFalse(Ticket.objects.exists())
+            self.assertEqual(native.post(url, fields).status_code, 302)
+            ticket = Ticket.objects.get()
+            self.assertEqual(ticket.created_by, self.owner)
+            self.assertEqual(ticket.messages.get().author, user)
+            self.assertTrue(Notification.objects.filter(recipient=self.supporter).exists())
+            url = reverse("admin:tickets_ticket_change", args=[ticket.pk])
+            self.assertContains(native.get(url), "درخواست")
+            changes = {"section": self.section.pk, "priority": "URGENT", "assignee": self.supporter.pk,
+                       "status": "OPEN", "body": "پاسخ", "version": ticket.updated_at.isoformat()}
+            self.assertEqual(native.post(url, changes).status_code, 302)
+            ticket.refresh_from_db()
+            self.assertEqual(ticket.status, "WAITING_FOR_STUDENT")
+            self.assertEqual(ticket.assignee, self.supporter)
+            self.assertEqual(ticket.priority, "URGENT")
+            self.assertContains(native.post(url, changes), "دوباره بارگذاری")
+            changes.update(section=self.other_section.pk, subsection=self.subsection.pk, assignee="",
+                           reason="تغییر بخش", body="", version=ticket.updated_at.isoformat(), status="RESOLVED")
+            self.assertEqual(native.post(url, changes).status_code, 302)
+            ticket.refresh_from_db()
+            self.assertEqual(ticket.assigned_team, self.other_team)
+            self.assertEqual(ticket.status, "RESOLVED")
+            changes.update(version=ticket.updated_at.isoformat(), status="CLOSED")
+            self.assertEqual(native.post(url, changes).status_code, 302)
+            self.assertEqual(native.post(url, changes).status_code, 403)
+            self.assertNotContains(native.get(url), "ذخیرهٔ تغییرات")
+            self.assertEqual(ticket.messages.count(), 2)

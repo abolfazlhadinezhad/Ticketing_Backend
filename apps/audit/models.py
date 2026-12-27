@@ -3,6 +3,9 @@ from django.db import models
 
 
 class AuditLog(models.Model):
+    def __str__(self):
+        return f"گزارش عملیات شمارهٔ {self.pk}"
+
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, verbose_name="انجام‌دهنده")
     action = models.CharField("عملیات", max_length=60)
     entity_type = models.CharField("نوع رکورد", max_length=100)

@@ -39,7 +39,6 @@ class CapabilitiesSerializer(serializers.Serializer):
     can_create_ticket = serializers.BooleanField()
     can_support_tickets = serializers.BooleanField()
     can_post_faq_answer = serializers.BooleanField()
-    can_view_admin_dashboard = serializers.BooleanField()
 
 
 class UserSelfSerializer(serializers.Serializer):

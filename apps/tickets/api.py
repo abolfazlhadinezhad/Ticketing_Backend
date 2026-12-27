@@ -1,4 +1,3 @@
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Min, Q
 from django.shortcuts import get_object_or_404
@@ -14,7 +13,6 @@ from apps.accounts.permissions import can_create_ticket
 from apps.attachments.downloads import private_file
 from apps.audit.service import log_operation
 from apps.directory.api import LabelSerializer, PersonSerializer, RouteInput
-from apps.directory.routing import active_memberships
 from config.api_errors import ErrorSerializer
 from config.pagination import StandardPagination
 
@@ -117,10 +115,6 @@ class StatusInput(serializers.Serializer):
 
 class PriorityInput(serializers.Serializer):
     priority = serializers.ChoiceField(choices=Priority.choices)
-
-
-class AssignmentInput(serializers.Serializer):
-    assignee_id = serializers.UUIDField(allow_null=True)
 
 
 class TransferInput(RouteInput):
@@ -326,18 +320,6 @@ class FilterOptions(generics.GenericAPIView):
         })
 
 
-class AvailableAssignees(TicketObject, generics.ListAPIView):
-    serializer_class = PersonSerializer
-    pagination_class = StandardPagination
-
-    def get_queryset(self):
-        ticket = self.ticket()
-        workflow.require_action(ticket, self.request.user, "ASSIGN")
-        return get_user_model().objects.filter(
-            pk__in=active_memberships().filter(team_id=ticket.assigned_team_id).values("supporter_id"),
-        ).order_by("display_name", "id")
-
-
 class Download(TicketObject, generics.GenericAPIView):
     serializer_class = AttachmentOutput
 
@@ -389,18 +371,6 @@ class ChangePriority(TicketAction):
 
     def operation(self, ticket, user, data):
         workflow.change_priority(ticket, user, data["priority"])
-        return Response(self.get_serializer(ticket).data)
-
-
-class Assign(TicketAction):
-    input_serializer = AssignmentInput
-
-    @extend_schema(request=AssignmentInput, responses=TicketDetail)
-    def post(self, request, *args, **kwargs):
-        return super().post(request, *args, **kwargs)
-
-    def operation(self, ticket, user, data):
-        workflow.assign(ticket, user, data["assignee_id"])
         return Response(self.get_serializer(ticket).data)
 
 

@@ -6,12 +6,12 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 from django.views.decorators.http import require_http_methods
 from rest_framework_simplejwt.settings import api_settings
 
-from .admin_entry import ADMIN_ENTRY_MARK, INTERNAL_ENTRY, admin_binding, entry_marker
-from .authentication import authenticate_credentials, issue_refresh
+from .admin_entry import ADMIN_ENTRY_MARK, INTERNAL_ENTRY, entry_marker
+from .authentication import authenticate_credentials
 from .identifiers import login_name_for, normalize_identifier
 from .models import Role
 from .quotas import release_attempts, reserve_admin_attempt
-from .views import set_refresh_cookie
+from .views import REFRESH_COOKIE, REFRESH_PATH
 
 
 def login_page(request, *, error=None, status=200, wait=None):
@@ -46,7 +46,7 @@ def admin_entry_view(request):
     request.session[ADMIN_ENTRY_MARK] = entry_marker()
     request.session.set_expiry(api_settings.REFRESH_TOKEN_LIFETIME)
     response = HttpResponse(status=303, headers={"Location": "/admin/"})
-    set_refresh_cookie(response, issue_refresh(user, binding=admin_binding(request, user)))
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH, samesite="Lax")
     return response
 
 

@@ -84,7 +84,7 @@ class TeamMembership(models.Model):
 
     def clean(self):
         if self.supporter_id and self.supporter.role != Role.SUPPORTER:
-            raise ValidationError({"supporter": "Only supporters can be team members."})
+            raise ValidationError({"supporter": "فقط پشتیبان را می‌توان عضو تیم کرد."})
 
     def __str__(self):
         return f"{self.team} · {self.supporter}"

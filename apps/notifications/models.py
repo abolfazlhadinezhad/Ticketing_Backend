@@ -5,6 +5,9 @@ from django.db import models
 
 
 class Notification(models.Model):
+    def __str__(self):
+        return self.title
+
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, related_name="notifications", verbose_name="گیرنده")
     event = models.ForeignKey("tickets.TicketEvent", models.PROTECT, related_name="notifications", verbose_name="رویداد")
